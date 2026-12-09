@@ -385,8 +385,8 @@ if Path(backup).exists():
     raise SystemExit(f"Backup already exists: {backup}; inspect it before proceeding.")
 
 shutil.copy2(p, backup)
-s = s.replace(line + "\\n", "", 1)
-s = s.replace(anchor, anchor + "\\n" + line, 1)
+s = s.replace(line + "\n", "", 1)
+s = s.replace(anchor, anchor + "\n" + line, 1)
 p.write_text(s)
 
 print(f"Updated {p}; original saved as {backup}")
