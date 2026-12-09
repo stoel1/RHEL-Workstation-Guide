@@ -21,7 +21,7 @@ The instructions are written to be reusable on similar RHEL 10 x86_64 systems. H
 Follow the chapters in order. Do not install NVIDIA drivers before the custom kernel has booted successfully.
 
 1. [Clean RHEL installation and preparation](docs/01-clean-install.md)
-2. [Build, package, install and boot the latest upstream stable kernel](docs/02-upstream-kernel.md)
+2. [Build, package, install and boot the latest upstream stable kernel](docs/02-upstream-kernel.md) — see its [optional patch and kernel-configuration steps](docs/02-upstream-kernel.md#optional-build-customizations)
 3. [Install and verify the NVIDIA open driver](docs/03-nvidia-driver.md)
 4. [Troubleshooting and recovery](docs/04-troubleshooting.md)
 
