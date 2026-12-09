@@ -169,3 +169,24 @@ sudo find /var/lib/dkms -name make.log -print
 ```
 
 Only consider the NVIDIA setup successful for this guide when the custom-kernel module is installed and `nvidia-smi` works while booted into that exact custom kernel.
+
+
+## 4.11 NVIDIA DKMS fails with objtool `missing int3 after ret` on Linux 7.3.7
+
+This specific failure was observed with NVIDIA open DKMS `620.70.10` targeting `7.3.7-custom`. It is distinct from the older `MITIGATION_RETHUNK` / naked-return failure in section 3.6.
+
+The log contained repeated messages such as:
+
+```text
+nvidia.o: error: objtool: ...: missing int3 after ret
+```
+
+The tested workaround moved the `CONFIG_MITIGATION_SLS` objtool argument inside the `ifndef KBUILD_EXTMOD` block in:
+
+```text
+/usr/src/kernels/7.3.7-custom/scripts/Makefile.lib
+```
+
+This stopped objtool's SLS validation from being applied to external modules. After this targeted edit, `sudo dkms build nvidia/620.70.10 -k 7.3.7-custom` completed and signed the five NVIDIA modules. At the time of writing, DKMS installation and successful boot with the NVIDIA driver were still awaiting confirmation.
+
+Read [chapter 3, section 3.10](03-nvidia-driver.md#310-nvidia-6207010-dkms-build-objtool-reports-missing-int3-after-ret-on-linux-737) for the exact kernel configuration, backup procedure, guarded edit, security trade-off, and build command. Do not treat this as a universal fix or assume that a successful build means the module has passed objtool's SLS checks.
