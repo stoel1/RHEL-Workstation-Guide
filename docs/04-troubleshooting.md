@@ -190,3 +190,16 @@ The tested workaround moved the `CONFIG_MITIGATION_SLS` objtool argument inside 
 This stopped objtool's SLS validation from being applied to external modules. After this targeted edit, `sudo dkms build nvidia/620.70.10 -k 7.3.7-custom` completed and signed the five NVIDIA modules. At the time of writing, DKMS installation and successful boot with the NVIDIA driver were still awaiting confirmation.
 
 Read [chapter 3, section 3.10](03-nvidia-driver.md#310-nvidia-6207010-dkms-build-objtool-reports-missing-int3-after-ret-on-linux-737) for the exact kernel configuration, backup procedure, guarded edit, security trade-off, and build command. Do not treat this as a universal fix or assume that a successful build means the module has passed objtool's SLS checks.
+
+
+## 4.12 NVIDIA driver updates appear in GNOME Software despite DNF versionlock
+
+GNOME Software uses PackageKit for system RPM updates. DNF `versionlock` alone is not a reliable way to hide updates from PackageKit; this behavior has been reported for the PackageKit DNF backend.
+
+Use the recommended combination in [chapter 3, section 3.11](03-nvidia-driver.md#311-hold-nvidia-driver-packages-to-avoid-unattended-updates):
+
+1. Lock the currently installed NVIDIA RPM package versions with DNF versionlock.
+2. Add `excludepkgs=*nvidia*` under `[main]` in `/etc/dnf/dnf.conf`.
+3. Recheck GNOME Software's update list. If it still offers an NVIDIA update, do not install it until the exact PackageKit behavior has been resolved for that RHEL release.
+
+Do not disable Flatpak updates: Flatpak does not update the host NVIDIA kernel module or the RPM driver. This guide does not claim that DNF versionlock alone blocks PackageKit.
