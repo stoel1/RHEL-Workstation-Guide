@@ -1,6 +1,6 @@
 # 2. Build and install the upstream stable kernel
 
-This chapter builds Linux **7.3.7** from kernel.org, packages it as RPMs, installs it with DNF, and makes it the default while retaining the Red Hat kernel as fallback. This version is pinned for the current RTX 5070/Nouveau boot investigation; it is not necessarily the latest stable release.
+This chapter documents the tested Linux **7.3.8-bore** build from kernel.org, including BORE 7.0.0, RPM packaging, installation on RHEL 10.3, and retention of the Red Hat kernel as fallback. The same process can be used for an unmodified upstream build by skipping the optional BORE patch.
 
 Do not use a -rc release. Kernel.org distinguishes stable releases from mainline pre-release candidates.
 
@@ -8,7 +8,7 @@ Do not use a -rc release. Kernel.org distinguishes stable releases from mainline
 
 All optional kernel-source patches and kernel build/configuration changes belong in this chapter, before the RPM build. The default path remains an unmodified upstream stable kernel. Choose only the options you intend to test; do not combine unrelated patches or configuration changes without validating each one.
 
-- [BORE scheduler patch](#optional-add-the-cachyos-bore-scheduler-patch): modifies the kernel source before configuration.
+- [BORE scheduler patch](#optional-add-the-firelzrd-bore-700-scheduler-patch): modifies the kernel source before configuration.
 - [Kernel configuration](#23-reuse-the-working-rhel-kernel-configuration): select and verify Kconfig options before `make olddefconfig` and compilation.
 - [Build and package](#24-build-binary-rpms): compile only after all selected changes are applied and the final kernel release string has been checked.
 
@@ -16,7 +16,7 @@ When additional optimization guides are added, their instructions should be link
 
 ## 2.1 Find the latest stable release
 
-Use the exact stable release **7.3.7** for this test. Do not substitute the latest stable release, mainline, linux-next, or a release ending in -rc. The version is intentionally pinned so the result can be compared with the failing 7.3.8 build.
+Use the exact upstream source release **7.3.8** for the recorded BORE test. Do not substitute a release candidate source archive or assume a patch for one 7.3.x point release applies to another.
 
 ```bash
 KVER=7.3.7
@@ -71,37 +71,36 @@ cd "linux-$KVER"
 
 For a future major series, use the matching source directory on kernel.org. If you choose not to perform PGP verification, understand that extracting an unverified source archive does not provide the same authenticity assurance.
 
-### Optional: add the CachyOS BORE scheduler patch
+### Optional: add the Firelzrd BORE 7.0.0 scheduler patch
 
-The default path in this guide remains an unmodified upstream kernel using its upstream EEVDF scheduler. If you want to test BORE, apply the **BORE-only patch** from CachyOS before configuring or building the kernel. This is an optional kernel-source modification; setting a Kconfig option alone does not add BORE.
+The default path remains an unmodified upstream kernel using its upstream EEVDF scheduler. To reproduce the tested `7.3.8-bore` build, apply the **Firelzrd BORE 7.0.0** patch before configuring or compiling the kernel. A Kconfig option alone does not add BORE; the source patch is required.
 
-The CachyOS 7.3 patch is published here:
+The patch used in the workstation test is published in the BORE repository:
 
-- [CachyOS BORE patch for Linux 7.3](https://github.com/CachyOS/kernel-patches/blob/master/7.3/sched/0001-bore-cachy.patch)
-- [Raw patch file](https://raw.githubusercontent.com/CachyOS/kernel-patches/master/7.3/sched/0001-bore-cachy.patch)
+- [BORE 7.0.0 patch for Linux 7.3-rc2](https://github.com/firelzrd/bore-scheduler/blob/main/patches/stable/0001-linux7.3-rc2-bore-7.0.0.patch)
+- [Raw patch file](https://raw.githubusercontent.com/firelzrd/bore-scheduler/main/patches/stable/0001-linux7.3-rc2-bore-7.0.0.patch)
 
-From inside the unpacked kernel source directory, download and inspect the patch:
+Although the patch filename identifies Linux 7.3-rc2, it was explicitly checked against the final Linux 7.3.8 source tree used in this test. Never assume that it applies to another point release. From the root of the unpacked kernel source tree:
 
 ```bash
 curl -fL \
-  https://raw.githubusercontent.com/CachyOS/kernel-patches/master/7.3/sched/0001-bore-cachy.patch \
-  -o 0001-bore-cachy.patch
+  https://raw.githubusercontent.com/firelzrd/bore-scheduler/main/patches/stable/0001-linux7.3-rc2-bore-7.0.0.patch \
+  -o bore-7.0.0-linux-7.3.patch
 
-head -n 20 0001-bore-cachy.patch
-patch --dry-run -p1 < 0001-bore-cachy.patch
+git apply --check bore-7.0.0-linux-7.3.patch
 ```
 
-Only continue if the dry-run applies cleanly to the exact upstream source tarball you downloaded. The patch is maintained on a moving branch, so do not assume that a patch which worked with one 7.3.x point release will apply unchanged to every later point release. If it reports rejected hunks, offsets that concern you, or failed files, stop and locate a patch explicitly updated for that kernel version. Do not force it with --fuzz or --force.
-
-Apply it only after the dry-run succeeds:
+Continue only if `git apply --check` exits successfully with no error output. Do not force a patch that fails the check. Apply it:
 
 ```bash
-patch -p1 < 0001-bore-cachy.patch
+git apply bore-7.0.0-linux-7.3.patch
 ```
 
-The patch adds BORE scheduler code to the kernel; it modifies scheduler and task-management source files, not just .config. It introduces CONFIG_SCHED_BORE and CONFIG_MIN_BASE_SLICE_NS. It identifies the BORE implementation as version 7.0.0. BORE modifies the upstream fair scheduler/EEVDF path; it is not a separate scheduler class.
+The recorded application to Linux 7.3.8 produced whitespace warnings (trailing whitespace / space before tab), but no patch failure; `CONFIG_SCHED_BORE` was subsequently present in `init/Kconfig`. Review any warnings when applying this patch to other source versions.
 
-If you do **not** want BORE, skip this entire subsection and build the unmodified upstream kernel as described below.
+The patch adds BORE scheduler code to the kernel and introduces `CONFIG_SCHED_BORE`. BORE modifies the upstream fair-scheduler/EEVDF path; it is not a separate scheduler class. In the tested build, `CONFIG_SCHED_BORE=y` and the runtime sysctl `kernel.sched_bore` returned `1`.
+
+If you do **not** want BORE, skip this subsection and build the unmodified upstream kernel.
 
 ## 2.3 Reuse the working RHEL kernel configuration
 
@@ -116,13 +115,14 @@ scripts/config --set-str SYSTEM_TRUSTED_KEYS ""
 scripts/config --set-str SYSTEM_REVOCATION_KEYS ""
 ```
 
-Set a unique local version so this kernel cannot be confused with the distribution kernel. For the ordinary upstream build, use `-custom`. If you applied BORE, use a distinct suffix such as `-custom-bore` so its kernel release and DKMS modules cannot be confused with the non-BORE build:
+Set a unique local version so this kernel cannot be confused with the distribution kernel. The tested BORE build used `-bore`, producing the exact release `7.3.8-bore`. For an ordinary upstream build, use a suffix such as `-custom`. Keep each variant's release string distinct so its DKMS modules cannot be confused with another build:
 
 ```bash
 # Choose exactly one:
-scripts/config --set-str LOCALVERSION "-custom"
-# BORE build instead:
-# scripts/config --set-str LOCALVERSION "-custom-bore"
+# Ordinary upstream build:
+# scripts/config --set-str LOCALVERSION "-custom"
+# Tested BORE build:
+scripts/config --set-str LOCALVERSION "-bore"
 
 scripts/config --disable LOCALVERSION_AUTO
 ```
@@ -133,10 +133,11 @@ If you applied the BORE patch, explicitly enable it:
 scripts/config --enable SCHED_BORE
 ```
 
-Then resolve the configuration:
+Then resolve and synchronize the configuration. The explicit `make syncconfig` also refreshes generated configuration files before checking the release string:
 
 ```bash
 make olddefconfig
+make syncconfig
 ```
 
 ### Check EFI SBAT before building
@@ -182,7 +183,7 @@ KREL=$(make -s kernelrelease)
 printf 'Building kernel release: %s\n' "$KREL"
 ```
 
-For a standard build, the expected release is `7.3.7-custom`. For a BORE build, the release should include its distinct suffix, for example `7.3.7-custom-bore`. Keep this exact value for the RPM selection in section 2.5.
+For the recorded BORE build, the expected release is `7.3.8-bore`. An ordinary upstream build should use its own distinct suffix, for example `7.3.8-custom`. Keep the exact value for the RPM selection in section 2.5.
 
 Clear old RPM artifacts from the target architecture directory. This prevents a previous build with the same base kernel version from being mixed into the current transaction:
 
