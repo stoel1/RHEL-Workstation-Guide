@@ -4,6 +4,16 @@ This chapter builds the latest stable kernel from kernel.org, packages it as RPM
 
 Do not use a -rc release. Kernel.org distinguishes stable releases from mainline pre-release candidates.
 
+## Optional build customizations
+
+All optional kernel-source patches and kernel build/configuration changes belong in this chapter, before the RPM build. The default path remains an unmodified upstream stable kernel. Choose only the options you intend to test; do not combine unrelated patches or configuration changes without validating each one.
+
+- [BORE scheduler patch](#optional-add-the-cachyos-bore-scheduler-patch): modifies the kernel source before configuration.
+- [Kernel configuration](#23-reuse-the-working-rhel-kernel-configuration): select and verify Kconfig options before `make olddefconfig` and compilation.
+- [Build and package](#24-build-binary-rpms): compile only after all selected changes are applied and the final kernel release string has been checked.
+
+When additional optimization guides are added, their instructions should be linked here and applied at the appropriate stage below. Keep runtime tuning (for example CPU energy/performance policy) separate from compile-time kernel options; it does not belong in the kernel source patching stage.
+
 ## 2.1 Find the latest stable release
 
 Open [kernel.org](https://www.kernel.org/) and read the version listed as **Stable**. Do not select mainline, linux-next, or a release ending in -rc.
