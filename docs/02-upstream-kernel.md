@@ -175,6 +175,13 @@ After login:
     uname -r
     uname -a
 
+If this is the optional BORE build, verify that it was compiled in and is enabled at runtime:
+
+    grep '^CONFIG_SCHED_BORE=' "/boot/config-$(uname -r)"
+    sysctl kernel.sched_bore
+
+Expected for an enabled BORE build: `CONFIG_SCHED_BORE=y` and `kernel.sched_bore = 1`. If you chose the ordinary upstream build, this BORE check does not apply.
+
 Confirm that the matching development tree exists:
 
     KREL=$(uname -r)
