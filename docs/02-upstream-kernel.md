@@ -1,6 +1,6 @@
 # 2. Build and install the upstream stable kernel
 
-This chapter builds the latest stable kernel from kernel.org, packages it as RPMs, installs it with DNF, and makes it the default while retaining the Red Hat kernel as fallback.
+This chapter builds Linux **7.3.7** from kernel.org, packages it as RPMs, installs it with DNF, and makes it the default while retaining the Red Hat kernel as fallback. This version is pinned for the current RTX 5070/Nouveau boot investigation; it is not necessarily the latest stable release.
 
 Do not use a -rc release. Kernel.org distinguishes stable releases from mainline pre-release candidates.
 
@@ -16,12 +16,10 @@ When additional optimization guides are added, their instructions should be link
 
 ## 2.1 Find the latest stable release
 
-Open [kernel.org](https://www.kernel.org/) and read the version listed as **Stable**. Do not select mainline, linux-next, or a release ending in -rc.
-
-For reference, the latest stable version on 9 December 2026 is 7.3.8. The version changes; update the variable below to the current stable release before running the commands.
+Use the exact stable release **7.3.7** for this test. Do not substitute the latest stable release, mainline, linux-next, or a release ending in -rc. The version is intentionally pinned so the result can be compared with the failing 7.3.8 build.
 
 ```bash
-KVER=7.3.8
+KVER=7.3.7
 ```
 
 ## 2.2 Download, verify and unpack
@@ -136,7 +134,7 @@ KREL=$(make -s kernelrelease)
 printf 'Building kernel release: %s\n' "$KREL"
 ```
 
-For a BORE build, the release should include its distinct suffix, for example `7.3.8-custom-bore`. Keep this exact value for the RPM selection in section 2.5.
+For a standard build, the expected release is `7.3.7-custom`. For a BORE build, the release should include its distinct suffix, for example `7.3.7-custom-bore`. Keep this exact value for the RPM selection in section 2.5.
 
 Clear old RPM artifacts from the target architecture directory. This prevents a previous build with the same base kernel version from being mixed into the current transaction:
 
