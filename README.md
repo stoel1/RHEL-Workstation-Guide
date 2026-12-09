@@ -18,7 +18,7 @@ The instructions are written to be reusable on similar RHEL 10 x86_64 systems. H
 
 ## Required order
 
-Follow the chapters in order. Do not install NVIDIA drivers before the custom kernel has booted successfully.
+Follow the chapters in order. On a clean setup, first boot and verify the custom kernel before installing NVIDIA. If NVIDIA packages are already installed for another kernel, installing a new kernel can trigger an automatic DKMS build for it; handle that build for the exact kernel release before rebooting.
 
 1. [Clean RHEL installation and preparation](docs/01-clean-install.md)
 2. [Build, package, install and boot an upstream kernel (validated: Linux 7.3.8-bore)](docs/02-upstream-kernel.md) — see its [optional BORE patch and kernel-configuration steps](docs/02-upstream-kernel.md#optional-build-customizations)
@@ -29,7 +29,7 @@ Follow the chapters in order. Do not install NVIDIA drivers before the custom ke
 
 - **Validated test kernel:** the current workstation has successfully booted upstream Linux **7.3.8-bore** (BORE 7.0.0) with NVIDIA open DKMS **620.70.10** and an RTX 5070. Linux **7.3.7-custom** and the RHEL kernel remain installed as fallback entries. This is a recorded test result, not a general compatibility guarantee.
 - **RHEL kernel remains installed:** the Red Hat kernel is retained as a bootable fallback.
-- **Build RPMs:** the custom kernel is packaged and installed through DNF rather than copied into the system manually.
+- **Build RPMs:** the kernel runtime RPM is installed with RPM; because of RHEL/custom-package file conflicts, the matching upstream kernel-devel tree is extracted from its RPM payload rather than registered as a package. RHEL's userspace `kernel-headers` package is retained.
 - **Optional BORE build:** chapter 2 documents the Firelzrd BORE 7.0.0 patch tested against the Linux 7.3.8 source. BORE is opt-in; the exact patch must pass `git apply --check` against the source tree before it is applied.
 - **NVIDIA comes last:** the NVIDIA driver is installed only after the custom kernel has booted and its matching development files are present.
 - **Open kernel modules:** Blackwell GPUs require NVIDIA's open kernel modules. The guide uses the DKMS package path for the custom kernel, not RHEL's precompiled kmods.
