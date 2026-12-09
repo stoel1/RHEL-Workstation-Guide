@@ -187,7 +187,7 @@ For a standard build, the expected release is `7.3.7-custom`. For a BORE build, 
 Clear old RPM artifacts from the target architecture directory. This prevents a previous build with the same base kernel version from being mixed into the current transaction:
 
 ```bash
-RPMDIR="$HOME/rpmbuild/RPMS/x86_64"
+RPMDIR="$PWD/rpmbuild/RPMS/x86_64"
 mkdir -p "$RPMDIR"
 find "$RPMDIR" -maxdepth 1 -type f -name '*.rpm' -delete
 ```
@@ -227,7 +227,7 @@ The RPM filename encodes the kernel release with hyphens converted to underscore
 ```bash
 shopt -s nullglob
 KREL=$(make -s kernelrelease)
-RPMDIR="$HOME/rpmbuild/RPMS/x86_64"
+RPMDIR="$PWD/rpmbuild/RPMS/x86_64"
 RPM_VERSION="${KREL//-/_}"
 KERNEL_RPMS=( "$RPMDIR"/kernel-"$RPM_VERSION"-*.rpm )
 
