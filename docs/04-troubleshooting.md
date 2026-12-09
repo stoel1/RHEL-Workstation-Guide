@@ -83,7 +83,7 @@ modinfo nvidia
 sudo journalctl -b -k | grep -iE 'nvidia|nouveau|dkms|module'
 ```
 
-If necessary, boot the RHEL kernel to recover the system while repairing DKMS. Keep the RHEL kernel installed. **Do not assume the NVIDIA desktop driver will work in that fallback boot:** DKMS autoinstall for the RHEL 10.3 kernel failed in the recorded `615.71.10` test because of an incomplete `struct cxl_dev_state` type, and the guide does not install a precompiled NVIDIA module for the custom upstream kernel. The RHEL kernel may therefore use Nouveau or a basic display path instead. A low-resolution, slow or otherwise limited desktop—and in some configurations a black screen until the display stack recovers—does not necessarily mean the RHEL kernel itself is broken.
+If necessary, boot the RHEL kernel to recover the system while repairing DKMS. Keep the RHEL kernel installed. **Do not assume the NVIDIA desktop driver will work in that fallback boot:** a historical RHEL 10.3 DKMS attempt with NVIDIA `615.71.10` failed because of an incomplete `struct cxl_dev_state` type. The guide does not install a precompiled NVIDIA module for the custom upstream kernel. The RHEL kernel may therefore use Nouveau or a basic display path instead. A low-resolution, slow or otherwise limited desktop—and in some configurations a black screen until the display stack recovers—does not necessarily mean the RHEL kernel itself is broken.
 
 ## 4.6 Nouveau is loaded
 
@@ -139,7 +139,7 @@ Inspect the plugin report:
 sudo dnf nvidia-plugin
 ```
 
-When you are booted into the **official RHEL kernel** and need its matching RHEL development packages, the previously used workaround was to disable the NVIDIA plugin for that one DNF transaction:
+When booted into the **official RHEL kernel**, if the NVIDIA plugin filters its matching RHEL development packages, disable the plugin for that one DNF transaction:
 
 ```bash
 sudo dnf --disableplugin=nvidia install kernel-devel-$(uname -r) kernel-devel-matched kernel-headers
@@ -151,7 +151,7 @@ This warning is associated with the precompiled kmod workflow. This guide target
 
 ## 4.10 DKMS reports an incomplete CXL type (`struct cxl_dev_state`)
 
-A separate error was observed with NVIDIA 615.71.10 during DKMS autoinstall for the RHEL 10.3 kernel `6.12.0-264.9.1.el10_3.x86_64`:
+Historical DKMS logs for NVIDIA `615.71.10` on the RHEL 10.3 kernel `6.12.0-264.9.1.el10_3.x86_64` showed this separate error (the test date was not retained):
 
 ```bash
 nv-linux.h:1270:34: field 'cxlds' has incomplete type
