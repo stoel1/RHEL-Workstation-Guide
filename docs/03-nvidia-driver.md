@@ -2,7 +2,7 @@
 
 **Do not treat this as a normal plug-and-play NVIDIA installation.** This chapter is specifically for the upstream custom kernel built in chapter 2. On this system, NVIDIA DKMS required a matching custom kernel development tree, extra build dependencies, a kernel-version compatibility patch, module signing, and a separate check for Nouveau claiming the GPU.
 
-The reference results below are historical validation records. The exact test dates were not retained, so they are not presented as current compatibility guarantees. Driver and kernel releases change; do not blindly apply an old patch to a newer NVIDIA source tree. First check whether the current driver already contains the compatibility change.
+The older reference results below are historical records whose exact test dates were not retained. The `7.3.8-bore` result is a direct workstation validation performed on 9 December 2026. None of these results is a general compatibility guarantee. Driver and kernel releases change; do not blindly apply an old patch to a newer NVIDIA source tree. First check whether the current driver already contains the compatibility change.
 
 | Kernel | NVIDIA version | Result | Notes |
 |---|---:|---|---|
@@ -30,7 +30,7 @@ make --version
 
 The custom kernel's development tree must match `uname -r` exactly. On the tested RHEL 10.3 setup, the custom tree was extracted from the upstream kernel-devel RPM into `/usr/src/kernels/$KREL` and linked from `/lib/modules/$KREL/build`; it was not registered as an installed RPM. Do not substitute RHEL's `kernel-devel-matched` package for the custom upstream build tree.
 
-If you built the optional BORE variant or another custom configuration from [chapter 2's optional build customizations](02-upstream-kernel.md#optional-build-customizations), its kernel release may have a separate suffix (for example `-custom-bore`). DKMS must build NVIDIA modules for that exact release. Do not reuse a DKMS result from another kernel variant; each distinct kernel release needs its own module build.
+If you built the optional BORE variant or another custom configuration from [chapter 2's optional build customizations](02-upstream-kernel.md#optional-build-customizations), its kernel release may have a separate suffix (for example `-bore`). DKMS must build NVIDIA modules for that exact release. Do not reuse a DKMS result from another kernel variant; each distinct kernel release needs its own module build.
 
 ### NVIDIA DNF plugin and kernel-devel are separate issues
 
