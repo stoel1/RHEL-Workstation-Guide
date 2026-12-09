@@ -275,7 +275,7 @@ test -e "$KERNEL_IMAGE" || { echo "Kernel image not found: $KERNEL_IMAGE"; exit 
 Add the initramfs and module-loader blacklist arguments to that entry and rebuild its initramfs:
 
 ```bash
-sudo grubby --update-kernel="$KERNEL_IMAGE" \\
+sudo grubby --update-kernel="$KERNEL_IMAGE" \
   --args="rd.driver.blacklist=nouveau modprobe.blacklist=nouveau"
 sudo dracut --force "/boot/initramfs-$KREL.img" "$KREL"
 sudo grubby --info="$KERNEL_IMAGE"
