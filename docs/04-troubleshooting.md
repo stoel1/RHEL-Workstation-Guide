@@ -59,7 +59,7 @@ Inspect DKMS logs:
 
     sudo find /var/lib/dkms -type f \( -name make.log -o -name '*.log' \) -print
 
-A module built for the RHEL kernel does not prove that a module exists for the upstream kernel. DKMS must build the open NVIDIA module for the exact custom kernel release.
+A module built for the RHEL kernel does not prove that a module exists for the upstream kernel. DKMS must build the open NVIDIA module for the exact custom kernel release. If the custom kernel was built with an optional patch or configuration variant, compare against the exact release selected in [chapter 2](02-upstream-kernel.md#optional-build-customizations).
 
 Do not mix the NVIDIA .run installer with RPM/DNF-managed NVIDIA packages. Use one installation method only.
 
