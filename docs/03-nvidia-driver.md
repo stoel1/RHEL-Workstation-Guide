@@ -202,7 +202,7 @@ sudo dkms install "nvidia/$NVVER" -k "$(uname -r)" --force
 sudo depmod -a "$(uname -r)"
 ```
 
-The known-good Linux 7.3.0 test completed both commands successfully. DKMS built the five NVIDIA modules:
+Historical validation of `7.3.0-custom` with NVIDIA `615.71.10` recorded successful DKMS build and installation. DKMS built the five NVIDIA modules:
 
 - `nvidia.ko`
 - `nvidia-modeset.ko`
@@ -226,7 +226,7 @@ objtool: ... 'naked' return found in MITIGATION_RETHUNK build
 
 The kernel configuration included `CONFIG_MITIGATION_RETHUNK=y` and `CONFIG_OBJTOOL=y`. Attempts to work around this by changing kernel configuration or adding per-object objtool flags did not provide a reliable fix. The later known-good combination used NVIDIA 615.71.10. Do not copy speculative objtool edits into a new driver build; if this error returns, record the exact kernel release, driver version and DKMS build log before choosing a compatibility fix.
 
-## 3.7 Module signing and Secure Boot
+## 3.7 Module-signature diagnostics (Secure Boot out of scope)
 
 **Secure Boot is outside the scope of this guide.** The documented procedure assumes Secure Boot is disabled in UEFI as described in [chapter 1](01-clean-install.md#12-secure-boot-decision). The following details are historical diagnostics only; they are not a complete Secure Boot setup.
 
