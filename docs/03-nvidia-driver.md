@@ -421,3 +421,90 @@ sudo cp -a /usr/src/kernels/7.3.7-custom/scripts/Makefile.lib.bak-nvidia \
 ```
 
 A kernel-devel package update may replace this local change. Recheck the file and reapply only after verifying that the same objtool issue still occurs.
+
+
+## 3.11 Hold NVIDIA driver packages to avoid unattended updates
+
+**Recommendation:** after a known-good NVIDIA DKMS build, hold the NVIDIA RPM packages until you deliberately choose and test a newer driver/kernel combination. A driver update can change DKMS source, break compatibility with the custom kernel, or replace a working module build. This is a temporary stability measure, not a recommendation to skip NVIDIA security updates indefinitely.
+
+There are two separate mechanisms:
+
+- DNF `versionlock` pins the installed package versions for DNF transactions.
+- The global DNF `excludepkgs` setting hides matching NVIDIA packages from normal DNF transactions. This is also preferable to relying on `versionlock` alone for graphical updates: GNOME Software uses PackageKit, and PackageKit has known cases where it does not honor DNF versionlock entries. See the [PackageKit/versionlock discussion](https://discourse.gnome.org/t/should-gnome-software-respect-dnf-versionlock/28061) and the [RHEL 10 DNF exclude documentation](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/managing_software_with_the_dnf_tool/configuring-dnf).
+
+### Install the DNF versionlock plugin
+
+On RHEL 10 with DNF4:
+
+```bash
+sudo dnf install -y python3-dnf-plugin-versionlock
+```
+
+If this package name is not available, check the package manager and available provider rather than installing a Fedora DNF5 plugin on RHEL:
+
+```bash
+dnf --version
+sudo dnf provides '*/versionlock.py'
+```
+
+### Lock all currently installed NVIDIA RPM packages
+
+```bash
+sudo dnf versionlock add $(rpm -qa --qf '%{NAME}\\n' | grep -i nvidia | sort -u)
+sudo dnf versionlock list
+```
+
+This locks the installed versions of packages whose RPM names contain `nvidia`, including the DKMS module package and user-space driver packages. Review the list and make sure it includes the NVIDIA packages installed on the system.
+
+### Exclude NVIDIA packages from normal DNF and graphical update transactions
+
+Back up the DNF configuration first:
+
+```bash
+sudo cp -a /etc/dnf/dnf.conf /etc/dnf/dnf.conf.before-nvidia-hold
+```
+
+Edit the file:
+
+```bash
+sudoedit /etc/dnf/dnf.conf
+```
+
+Add this line under the existing `[main]` section. If an `excludepkgs=` line already exists, append `,*nvidia*` to its existing comma-separated value instead of creating a duplicate:
+
+```ini
+excludepkgs=*nvidia*
+```
+
+This matches package names containing `nvidia`, including names such as `kmod-nvidia-open-dkms`. The setting excludes these packages from normal DNF operations. It can be overridden deliberately with DNF's `--disableexcludes=all` option, so it is a guardrail rather than an immutable security boundary.
+
+**GNOME Software / PackageKit note:** do not assume that a DNF versionlock entry by itself hides an update in GNOME Software. The global DNF package exclusion is the additional protection recommended here. PackageKit behavior can vary by backend/version; verify the result in GNOME Software after applying the exclusion. If it still offers an NVIDIA update, do not approve that update until you have tested the exact transaction or disabled the relevant graphical system-update path. This guide does not claim that a DNF plugin can absolutely prevent every PackageKit transaction.
+
+### Verify the hold
+
+```bash
+sudo dnf versionlock list
+grep -nE '^\\s*excludepkgs\\s*=' /etc/dnf/dnf.conf
+sudo dnf check-update
+```
+
+The versionlock list should show the installed NVIDIA package versions. The exclusion line should be present in the global `[main]` section. A normal DNF update should not propose newer matching NVIDIA packages. Also open GNOME Software and inspect the available system updates; do not install an NVIDIA update if it is still displayed.
+
+Flatpak does not manage the host NVIDIA kernel modules or the RPM driver packages. **Do not disable Flatpak updates for this purpose.** Flatpak applications may use host-provided graphics interfaces, but updating a Flatpak application/runtime is not the same as updating the installed NVIDIA kernel driver.
+
+### Deliberately allow an NVIDIA driver update later
+
+When you are ready to test a newer driver, remove the global exclusion line (or remove only `*nvidia*` from an existing `excludepkgs` list), then remove the versionlocks:
+
+```bash
+sudo dnf versionlock delete '*nvidia*'
+```
+
+If the wildcard does not remove every entry, list the locks and delete the exact package names shown:
+
+```bash
+sudo dnf versionlock list
+sudo dnf versionlock delete <package-name>
+```
+
+After updating the driver, rebuild/install DKMS modules for every kernel you intend to boot and verify `nvidia-smi` before making the new combination your default. Reapply the hold only after the new combination has been validated.
