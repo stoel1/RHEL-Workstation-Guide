@@ -49,3 +49,11 @@ RHEL 10.3 shipped with the 6.12 kernel family. The RHEL kernel remains the recov
 ## Contributions and corrections
 
 If a command changes in a future RHEL 10 or NVIDIA release, please open an issue or pull request with the relevant version and output. Prefer official Red Hat, kernel.org and NVIDIA documentation as references.
+
+
+## Primary references
+
+- [Red Hat Enterprise Linux release dates and shipped kernel versions](https://access.redhat.com/articles/red-hat-enterprise-linux-release-dates)
+- [Kernel.org active kernel releases](https://www.kernel.org/releases.html)
+- [NVIDIA Driver Installation Guide for RHEL](https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/latest/red-hat-enterprise-linux.html)
+- [NVIDIA open GPU kernel modules](https://github.com/NVIDIA/open-gpu-kernel-modules)
