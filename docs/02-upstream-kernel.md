@@ -69,15 +69,24 @@ The package set varies with build options and kernel.org packaging changes. Do n
 
 ## 2.5 Install the custom kernel RPMs
 
-Install the generated kernel image/package and its matching development package, using the exact filenames from the previous inspection.
+Do not copy a guessed wildcard such as `kernel-7.3.8-*.rpm`: the RPM filename includes the local version suffix, for example `kernel-7.3.4_custom-2.el10.x86_64.rpm`. Build the install list from the actual output:
 
-Example only (adjust the version and filenames to the actual build):
+    RPMDIR="$HOME/rpmbuild/RPMS/x86_64"
+    KERNEL_RPMS=( "$RPMDIR"/kernel-"$KVER"*.rpm )
+    KERNEL_DEVEL_RPM=( "$RPMDIR"/kernel-devel-"$KVER"*.rpm )
 
-    sudo dnf install \
-      ~/rpmbuild/RPMS/x86_64/kernel-7.3.8-*.rpm \
-      ~/rpmbuild/RPMS/x86_64/kernel-devel-7.3.8-*.rpm
+Inspect the selected files before installing:
 
-If the build produced separate kernel-core, kernel-modules, or kernel-modules-extra packages, install the matching set too. Do not install the upstream kernel-headers RPM over the RHEL package.
+    printf '%s\\n' "${KERNEL_RPMS[@]}"
+    printf '%s\\n' "${KERNEL_DEVEL_RPM[@]}"
+
+Make sure the arrays contain the intended kernel image/package RPMs and exactly one matching `kernel-devel` RPM. If a glob did not match, Bash may leave the literal pattern in the array; stop and correct the paths rather than running DNF.
+
+Install the matching kernel RPMs and development package together:
+
+    sudo dnf install "${KERNEL_RPMS[@]}" "${KERNEL_DEVEL_RPM[@]}"
+
+If your build generated additional kernel runtime subpackages, include the matching same-release RPMs too. Do not install the upstream `kernel-headers` RPM over the RHEL userspace `kernel-headers` package.
 
 If DNF reports a kernel-devel-matched conflict, do not remove RHEL kernel packages blindly. The custom kernel's development tree is versioned independently and should coexist with RHEL kernel development packages. Inspect the exact transaction before proceeding.
 
