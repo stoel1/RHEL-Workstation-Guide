@@ -52,6 +52,10 @@ Do not proceed if DKMS or the matching kernel development tree is missing.
 
 ## 3.3 Configure NVIDIA's official repository
 
+Install the DNF repository-management plugin if the config-manager command is unavailable:
+
+    sudo dnf install -y dnf-plugins-core
+
 Add NVIDIA's official RHEL 10 x86_64 CUDA repository:
 
     sudo dnf config-manager --add-repo \
