@@ -192,14 +192,25 @@ This stopped objtool's SLS validation from being applied to external modules. Af
 Read [chapter 3, section 3.10](03-nvidia-driver.md#310-nvidia-6207010-dkms-build-objtool-reports-missing-int3-after-ret-on-linux-737) for the exact kernel configuration, backup procedure, guarded edit, security trade-off, and build command. Do not treat this as a universal fix or assume that a successful build means the module has passed objtool's SLS checks.
 
 
-## 4.12 NVIDIA driver updates appear in GNOME Software despite DNF versionlock
+## 4.12 NVIDIA updates in DNF and GNOME Software
 
-GNOME Software uses PackageKit for system RPM updates. DNF `versionlock` alone is not a reliable way to hide updates from PackageKit; this behavior has been reported for the PackageKit DNF backend.
+This workstation uses two measures documented in [chapter 3, section 3.11](03-nvidia-driver.md#311-hold-nvidia-driver-packages-to-avoid-automatic-updates):
 
-Use the recommended combination in [chapter 3, section 3.11](03-nvidia-driver.md#311-hold-nvidia-driver-packages-to-avoid-unattended-updates):
+1. DNF versionlock entries for the NVIDIA driver, CUDA, DKMS and related RPM packages.
+2. GNOME Software's `org.gnome.software download-updates` setting set to `false`, which disables automatic update downloads for the current user.
 
-1. Lock the currently installed NVIDIA RPM package versions with DNF versionlock.
-2. Add `excludepkgs=*nvidia*` under `[main]` in `/etc/dnf/dnf.conf`.
-3. Recheck GNOME Software's update list. If it still offers an NVIDIA update, do not install it until the exact PackageKit behavior has been resolved for that RHEL release.
+Verify the package locks:
 
-Do not disable Flatpak updates: Flatpak does not update the host NVIDIA kernel module or the RPM driver. This guide does not claim that DNF versionlock alone blocks PackageKit.
+```bash
+sudo dnf versionlock list
+```
+
+Verify the GNOME Software setting:
+
+```bash
+gsettings get org.gnome.software download-updates
+```
+
+Expected output is `false`. This does not disable every manual update check or user-initiated installation; it only disables automatic downloading.
+
+Do not disable Flatpak updates for this purpose. Flatpak does not update the host NVIDIA kernel module or the RPM driver packages.
