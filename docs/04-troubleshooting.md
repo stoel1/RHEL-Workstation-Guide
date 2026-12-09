@@ -1,0 +1,101 @@
+# 4. Troubleshooting and recovery
+
+This chapter covers failure modes relevant to a clean RHEL 10 installation, an upstream kernel build, and NVIDIA DKMS.
+
+## 4.1 The custom kernel does not boot
+
+1. Reboot and open the GRUB menu.
+2. Select the retained Red Hat kernel.
+3. Inspect installed kernels and GRUB entries:
+
+    rpm -q kernel kernel-core kernel-modules
+    sudo grubby --info=ALL
+    sudo grubby --default-kernel
+
+Do not remove the last known-good RHEL kernel.
+
+If the custom kernel image exists but its initramfs is missing, rebuild it using the exact release string:
+
+    sudo dracut --force /boot/initramfs-<kernel-release>.img <kernel-release>
+
+## 4.2 Kernel build fails because a tool or library is missing
+
+Check official repository access and identify which package provides the missing file:
+
+    sudo dnf repolist --enabled
+    sudo dnf provides '*/<missing-file>'
+
+Common build dependencies include bc, bison, flex, dwarves, elfutils-libelf-devel, ncurses-devel, openssl-devel, perl, python3, rpm-build, rsync and zstd.
+
+Do not install random Fedora packages or enable unrelated repositories to satisfy a RHEL build dependency.
+
+## 4.3 RPM conflicts involving kernel-devel-matched
+
+RHEL's kernel-devel-matched tracks Red Hat's own kernel. A custom upstream kernel has its own versioned kernel-devel tree.
+
+    rpm -qa | sort | grep -E 'kernel.*(devel|headers)'
+    find /usr/src/kernels -mindepth 1 -maxdepth 1 -type d -printf '%f\n'
+
+Do not erase RHEL kernel packages to force a custom kernel RPM transaction. Do not replace the RHEL userspace kernel-headers package with an upstream one.
+
+## 4.4 NVIDIA module is missing for the custom kernel
+
+Verify that the running kernel and development tree match:
+
+    uname -r
+    ls -ld "/usr/src/kernels/$(uname -r)"
+    sudo dkms status
+
+Inspect DKMS logs:
+
+    sudo find /var/lib/dkms -type f \( -name make.log -o -name '*.log' \) -print
+
+A module built for the RHEL kernel does not prove that a module exists for the upstream kernel. DKMS must build the open NVIDIA module for the exact custom kernel release.
+
+Do not mix the NVIDIA .run installer with RPM/DNF-managed NVIDIA packages. Use one installation method only.
+
+## 4.5 NVIDIA works on RHEL kernel but not custom kernel
+
+This usually means the custom-kernel module build failed, matching development files are missing, or the module was not rebuilt after a kernel/driver update.
+
+Boot the custom kernel and check:
+
+    uname -r
+    sudo dkms status
+    modinfo nvidia
+    sudo journalctl -b -k | grep -iE 'nvidia|nouveau|dkms|module'
+
+If necessary, boot the RHEL kernel to recover a working desktop while repairing DKMS. Keep the RHEL kernel installed.
+
+## 4.6 Nouveau is loaded
+
+Check:
+
+    lsmod | grep nouveau
+    lspci -k -d 10de:
+
+Do not blindly add multiple blacklist files. Follow the NVIDIA package's documented module-conflict procedure for the installed driver version, rebuild initramfs, and reboot. Verify that NVIDIA—not Nouveau—owns the GPU afterward.
+
+## 4.7 Secure Boot blocks the kernel or NVIDIA module
+
+A locally built kernel and third-party DKMS module may not be trusted by Secure Boot.
+
+    mokutil --sb-state
+    sudo dmesg | grep -iE 'secure boot|lockdown|verification|key'
+
+If Secure Boot is enabled, sign the kernel and NVIDIA modules with a key enrolled in the firmware/MOK trust chain. Signing only one of them is insufficient. For the simplest initial setup, this guide recommends disabling Secure Boot before starting; if it must remain enabled, implement and test the complete signing process first.
+
+## 4.8 Collect useful diagnostics
+
+Include these outputs when asking for help:
+
+    cat /etc/redhat-release
+    uname -a
+    rpm -qa | sort | grep -E '^(kernel|nvidia|dkms)'
+    sudo grubby --default-kernel
+    sudo grubby --info=ALL
+    sudo dkms status
+    nvidia-smi
+    sudo journalctl -b -k --no-pager | tail -n 250
+
+Redact serial numbers, usernames, hostnames or other private details before posting logs publicly.
