@@ -185,7 +185,7 @@ RPMDIR="$HOME/rpmbuild/RPMS/x86_64"
 RPM_VERSION="${KREL//-/_}"
 KERNEL_RPMS=( "$RPMDIR"/kernel-"$RPM_VERSION"-*.rpm )
 
-if (("${#KERNEL_RPMS[@]}" == 0)); then
+if ((${#KERNEL_RPMS[@]} == 0)); then
     echo "No runtime RPMs found for $KREL; stop and inspect $RPMDIR."
     exit 1
 fi
@@ -212,7 +212,7 @@ The narrowly scoped workaround is to install only the custom upstream `kernel-de
 
 ```bash
 KERNEL_DEVEL_RPM=( "$RPMDIR"/kernel-devel-"$RPM_VERSION"-*.rpm )
-if (("${#KERNEL_DEVEL_RPM[@]}" != 1)); then
+if ((${#KERNEL_DEVEL_RPM[@]} != 1)); then
     printf 'Expected exactly one matching kernel-devel RPM; found %s. Stop.\n' "${#KERNEL_DEVEL_RPM[@]}"
     exit 1
 fi
