@@ -30,6 +30,7 @@ Follow the chapters in order. Do not install NVIDIA drivers before the custom ke
 - **Upstream stable, not mainline/RC:** the default kernel is the latest stable release published by [kernel.org](https://www.kernel.org/). Release candidates are not used.
 - **RHEL kernel remains installed:** the Red Hat kernel is retained as a bootable fallback.
 - **Build RPMs:** the custom kernel is packaged and installed through DNF rather than copied into the system manually.
+- **Optional BORE build:** chapter 2 includes an optional CachyOS BORE scheduler patch for Linux 7.3.x. The default guide remains an unmodified upstream EEVDF kernel; BORE is opt-in and must pass a patch dry-run against the exact kernel source.
 - **NVIDIA comes last:** the NVIDIA driver is installed only after the custom kernel has booted and its matching development files are present.
 - **Open kernel modules:** Blackwell GPUs require NVIDIA's open kernel modules. The guide uses the DKMS package path for the custom kernel, not RHEL's precompiled kmods.
 - **No unrelated tweaks:** the scope ends at a working NVIDIA driver.
