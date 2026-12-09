@@ -113,3 +113,20 @@ Inspect the plugin report:
     sudo dnf nvidia-plugin
 
 This warning is associated with the precompiled kmod workflow. This guide targets the DKMS open-module package for the custom upstream kernel. Verify which NVIDIA kernel-module packages are installed and review the DNF transaction. Do not force-install a precompiled module that was not built for the running kernel.
+
+## 4.10 DKMS reports an incomplete CXL type (`struct cxl_dev_state`)
+
+A separate error was observed with NVIDIA 615.71.10 during DKMS autoinstall for the RHEL 10.3 kernel `6.12.0-264.9.1.el10_3.x86_64`:
+
+    nv-linux.h:1270:34: field 'cxlds' has incomplete type
+    struct cxl_dev_state
+
+This was distinct from the Linux 7.3 `dmem_cgroup_register_region()` API issue described in chapter 3. In the same troubleshooting session, `nvidia-smi` worked while booted into `7.3.1-custom`, even though DKMS reported a failed autoinstall for the RHEL kernel and a “Differences between built and installed modules” status.
+
+Do not apply the DMEM patch to try to fix this CXL error; they are unrelated interfaces. The conversation history does not establish a confirmed fix for the CXL error. Check which kernel DKMS was building for, inspect that kernel's matching development headers and the full `make.log`, then test the custom-kernel target independently:
+
+    uname -r
+    sudo dkms status
+    sudo find /var/lib/dkms -name make.log -print
+
+Only consider the NVIDIA setup successful for this guide when the custom-kernel module is installed and `nvidia-smi` works while booted into that exact custom kernel.
