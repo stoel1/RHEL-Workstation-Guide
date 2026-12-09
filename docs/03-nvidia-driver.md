@@ -321,3 +321,103 @@ The known-good reference result was:
 The guide is complete only when `nvidia-smi` detects the RTX 5070 while the machine is running the custom upstream kernel. A DKMS status of `installed` by itself is not sufficient.
 
 No Steam, gaming, GNOME customization, monitoring or other post-driver configuration is included.
+
+
+## 3.10 NVIDIA 620.70.10 DKMS build: objtool reports `missing int3 after ret` on Linux 7.3.7
+
+During testing on RHEL 10.3, the NVIDIA open DKMS module `620.70.10` failed to build for the custom kernel `7.3.7-custom`. The build log at:
+
+```text
+/var/lib/dkms/nvidia/620.70.10/build/make.log
+```
+
+contained repeated objtool errors similar to:
+
+```text
+nvidia.o: error: objtool: ...: missing int3 after ret
+```
+
+The kernel configuration included:
+
+```text
+CONFIG_X86_KERNEL_IBT=y
+CONFIG_CALL_PADDING=y
+CONFIG_MITIGATION_RETHUNK=y
+CONFIG_MITIGATION_SLS=y
+CONFIG_OBJTOOL=y
+CONFIG_OBJTOOL_WERROR=y
+CONFIG_FUNCTION_PADDING_BYTES=16
+CONFIG_MITIGATION_CALL_DEPTH_TRACKING=y
+```
+
+The installed kernel-devel tree was present and matched the target release:
+
+- `/usr/src/kernels/7.3.7-custom`
+- `/lib/modules/7.3.7-custom/build` pointed to that tree.
+- The kernel-devel RPM was `kernel-devel-7.3.7_custom-3.el10.x86_64`.
+
+DKMS itself was `3.4.4`, and the NVIDIA driver source was `620.70.10`. The build for the currently running RHEL kernel had succeeded; only the custom-kernel build was failing.
+
+### Workaround tested
+
+In this kernel's `scripts/Makefile.lib`, the `--sls` objtool argument was being added even for external modules (`KBUILD_EXTMOD`). The workaround was to move that one argument into the existing `ifndef KBUILD_EXTMOD` block, so objtool does not perform its SLS validation pass on external modules.
+
+**This is a targeted workaround, not a general kernel fix.** It does not disable SLS for the kernel itself, but it does mean objtool's SLS validation is skipped for external modules built against this modified kernel-devel tree. Do not describe the resulting NVIDIA module as having passed objtool's SLS validation. The NVIDIA build completing successfully does not independently prove that the module's machine code has equivalent SLS protection.
+
+Before editing, make a backup and ensure the expected lines each occur exactly once:
+
+```bash
+sudo python3 - <<'PY'
+from pathlib import Path
+import shutil
+
+p = Path("/usr/src/kernels/7.3.7-custom/scripts/Makefile.lib")
+s = p.read_text()
+
+line = "objtool-args-$(CONFIG_MITIGATION_SLS) += --sls"
+anchor = "objtool-args-$(CONFIG_MITIGATION_RETHUNK) += --rethunk"
+
+if s.count(line) != 1 or s.count(anchor) != 1:
+    raise SystemExit("Unexpected Makefile contents; nothing changed.")
+
+backup = str(p) + ".bak-nvidia"
+if Path(backup).exists():
+    raise SystemExit(f"Backup already exists: {backup}; inspect it before proceeding.")
+
+shutil.copy2(p, backup)
+s = s.replace(line + "\\n", "", 1)
+s = s.replace(anchor, anchor + "\\n" + line, 1)
+p.write_text(s)
+
+print(f"Updated {p}; original saved as {backup}")
+PY
+```
+
+The resulting relevant block should look like this:
+
+```make
+ifndef KBUILD_EXTMOD
+objtool-args-$(CONFIG_MITIGATION_CALL_DEPTH_TRACKING) += --hacks=skylake
+objtool-args-$(CONFIG_X86_KERNEL_IBT) += --ibt
+objtool-args-$(CONFIG_CALL_PADDING) += --prefix=$(CONFIG_FUNCTION_PADDING_BYTES)
+objtool-args-$(CONFIG_MITIGATION_RETHUNK) += --rethunk
+objtool-args-$(CONFIG_MITIGATION_SLS) += --sls
+endif
+```
+
+Then retry the build for the exact custom kernel:
+
+```bash
+sudo dkms build nvidia/620.70.10 -k 7.3.7-custom
+```
+
+**Observed result in this test:** the DKMS build completed successfully and signed all five modules: `nvidia.ko`, `nvidia-modeset.ko`, `nvidia-drm.ko`, `nvidia-uvm.ko`, and `nvidia-peermem.ko`. At the time this note was written, the subsequent DKMS install and boot-time validation had not yet been confirmed. Therefore this is a confirmed build workaround, not yet a confirmed end-to-end working NVIDIA setup for Linux 7.3.7.
+
+If the workaround does not resolve the error, or if the kernel-devel Makefile differs, stop and inspect the new `make.log`. Do not blindly apply this edit to another kernel release or overwrite a different kernel-devel tree. The backup can be restored with:
+
+```bash
+sudo cp -a /usr/src/kernels/7.3.7-custom/scripts/Makefile.lib.bak-nvidia \
+  /usr/src/kernels/7.3.7-custom/scripts/Makefile.lib
+```
+
+A kernel-devel package update may replace this local change. Recheck the file and reapply only after verifying that the same objtool issue still occurs.
