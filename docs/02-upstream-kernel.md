@@ -69,26 +69,36 @@ The package set varies with build options and kernel.org packaging changes. Do n
 
 ## 2.5 Install the custom kernel RPMs
 
-Do not copy a guessed wildcard such as `kernel-7.3.8-*.rpm`: the RPM filename includes the local version suffix, for example `kernel-7.3.4_custom-2.el10.x86_64.rpm`. Build the install list from the actual output:
+Do not copy a guessed wildcard such as `kernel-7.3.8-*.rpm`: the RPM filename includes the local version suffix, for example `kernel-7.3.4_custom-2.el10.x86_64.rpm`. Build the runtime-kernel install list from the actual output:
 
     RPMDIR="$HOME/rpmbuild/RPMS/x86_64"
     KERNEL_RPMS=( "$RPMDIR"/kernel-"$KVER"*.rpm )
-    KERNEL_DEVEL_RPM=( "$RPMDIR"/kernel-devel-"$KVER"*.rpm )
 
 Inspect the selected files before installing:
 
     printf '%s\\n' "${KERNEL_RPMS[@]}"
+
+Make sure the list contains the kernel image/package RPM for the exact build. If the build produced separate runtime subpackages, include all matching same-release runtime RPMs. If a glob did not match, Bash may leave the literal pattern in the array; stop and correct the paths rather than running DNF.
+
+Install the custom kernel runtime RPMs with DNF:
+
+    sudo dnf install "${KERNEL_RPMS[@]}"
+
+### Install the custom kernel-devel package separately
+
+Do **not** include the custom `kernel-devel` RPM in that DNF transaction. On this RHEL system, `kernel-devel-matched` for the installed Red Hat kernel requires the exact matching Red Hat `kernel-devel` package. DNF therefore rejected the custom upstream `kernel-devel` package as a conflicting version.
+
+The workaround that was actually confirmed was to install only the custom upstream `kernel-devel` RPM with RPM's dependency checks disabled:
+
+    KERNEL_DEVEL_RPM=( "$RPMDIR"/kernel-devel-"$KVER"*.rpm )
     printf '%s\\n' "${KERNEL_DEVEL_RPM[@]}"
+    sudo rpm -ivh --nodeps "${KERNEL_DEVEL_RPM[@]}"
 
-Make sure the arrays contain the intended kernel image/package RPMs and exactly one matching `kernel-devel` RPM. If a glob did not match, Bash may leave the literal pattern in the array; stop and correct the paths rather than running DNF.
+This `--nodeps` exception is narrowly for the custom `kernel-devel` RPM. Do not use it for the kernel runtime RPMs or unrelated packages. The custom development package must match the exact kernel release that will be booted.
 
-Install the matching kernel RPMs and development package together:
+Do not install the upstream `kernel-headers` RPM over the RHEL userspace `kernel-headers` package. Keep the official RHEL `kernel-devel` and `kernel-devel-matched` packages installed.
 
-    sudo dnf install "${KERNEL_RPMS[@]}" "${KERNEL_DEVEL_RPM[@]}"
-
-If your build generated additional kernel runtime subpackages, include the matching same-release RPMs too. Do not install the upstream `kernel-headers` RPM over the RHEL userspace `kernel-headers` package.
-
-If DNF reports a kernel-devel-matched conflict, do not remove RHEL kernel packages blindly. The custom kernel's development tree is versioned independently and should coexist with RHEL kernel development packages. Inspect the exact transaction before proceeding.
+If DNF reports a conflict between `kernel-devel-matched` and the custom upstream `kernel-devel` RPM, do not remove the RHEL development packages. The matched RHEL package requires the exact RHEL `kernel-devel` version. Follow section 2.5: install the custom runtime kernel with DNF, then install only the custom `kernel-devel` RPM separately with the narrowly scoped `rpm -ivh --nodeps` workaround that was confirmed in this project.
 
 Verify installed packages and boot files:
 
