@@ -65,11 +65,13 @@ This is the x86_64 repository, not the aarch64 `sbsa` repository. Do not mix it 
 
 ## 3.4 Install the open DKMS driver packages
 
-For the known-good 615.71.10 test combination, the package family was:
+For a RHEL 10 desktop installation, NVIDIA's current documented DKMS package command uses the package names without embedding the driver version in the name:
 
-    sudo dnf install nvidia-driver-615.71.10 kmod-nvidia-open-dkms-615.71.10
+    sudo dnf install nvidia-driver kmod-nvidia-open-dkms
 
-Package availability and exact release suffixes can change. Before confirming the transaction, inspect that the driver and `kmod-nvidia-open-dkms` resolve to the **same NVIDIA version** and that `nvidia-kmod-common` resolves to the exact dependency version required by that DKMS package.
+This selects the versions currently offered by the enabled NVIDIA repository. Before confirming the transaction, inspect the proposed package versions and verify that `nvidia-driver`, `kmod-nvidia-open-dkms`, and `nvidia-kmod-common` resolve to a mutually compatible, matching NVIDIA release. If you need to pin a historical release such as 615.71.10, first inspect the exact available NEVRAs with `dnf repoquery --show-duplicates`; do not assume that appending a version to the package name is a valid package specification.
+
+The known-good historical driver version used in the project tests was 615.71.10. The exact DNF install command for that historical transaction was not preserved, so the generic package-name command above follows NVIDIA's documented RHEL 10 syntax rather than claiming that a version-suffixed command was tested.
 
 Do not use the precompiled `kmod-nvidia-open` package for the custom upstream kernel: those precompiled modules are built for specific distribution kernels. The DKMS package is needed to compile against the custom kernel.
 
@@ -79,6 +81,8 @@ After installation, identify the actual DKMS module version:
     rpm -qa | grep -E 'nvidia|dkms' | sort
 
 Use the exact version reported by DKMS in the remaining commands. The examples below use 615.71.10.
+
+The RPM installation may trigger DKMS autoinstall attempts for every kernel currently installed, including the retained RHEL kernel. A failure for one kernel does not by itself prove that the build for your running custom kernel failed. Check the DKMS status and build log for each kernel release separately, and do not confuse a failed stock-kernel build with a successful custom-kernel build.
 
 ## 3.5 Apply the Linux 7.3 DMEM API compatibility patch when needed
 
