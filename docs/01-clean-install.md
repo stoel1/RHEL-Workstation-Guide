@@ -92,4 +92,4 @@ Record installed RHEL kernels and the current GRUB default:
 
 Keep at least one known-good Red Hat kernel installed throughout this procedure.
 
-**Checkpoint:** RHEL is updated, the required official repositories are enabled, build dependencies are installed, and the stock RHEL kernel boots. Continue to [chapter 2](02-upstream-kernel.md). If you plan to use an optional kernel patch or build configuration, review the [optional build customizations in section 2.2](02-upstream-kernel.md#optional-build-customizations) before configuring the kernel.
+**Checkpoint:** RHEL is updated, the required official repositories are enabled, build dependencies are installed, and the stock RHEL kernel boots. Continue to [chapter 2](02-upstream-kernel.md). If you plan to use an optional kernel patch or build configuration, review the [optional build customizations in chapter 2](02-upstream-kernel.md#optional-build-customizations) before configuring the kernel.
