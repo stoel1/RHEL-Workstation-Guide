@@ -23,6 +23,34 @@ The following example is for the 7.x source series:
 
 For a future major series, use the matching source directory on kernel.org.
 
+### Optional: add the CachyOS BORE scheduler patch
+
+The default path in this guide remains an unmodified upstream kernel using its upstream EEVDF scheduler. If you want to test BORE, apply the **BORE-only patch** from CachyOS before configuring or building the kernel. This is an optional kernel-source modification; setting a Kconfig option alone does not add BORE.
+
+The CachyOS 7.3 patch is published here:
+
+- [CachyOS BORE patch for Linux 7.3](https://github.com/CachyOS/kernel-patches/blob/master/7.3/sched/0001-bore-cachy.patch)
+- [Raw patch file](https://raw.githubusercontent.com/CachyOS/kernel-patches/master/7.3/sched/0001-bore-cachy.patch)
+
+From inside the unpacked kernel source directory, download and inspect the patch:
+
+    curl -fL \
+      https://raw.githubusercontent.com/CachyOS/kernel-patches/master/7.3/sched/0001-bore-cachy.patch \
+      -o 0001-bore-cachy.patch
+
+    head -n 20 0001-bore-cachy.patch
+    patch --dry-run -p1 < 0001-bore-cachy.patch
+
+Only continue if the dry-run applies cleanly to the exact upstream source tarball you downloaded. The patch is maintained on a moving branch, so do not assume that a patch which worked with one 7.3.x point release will apply unchanged to every later point release. If it reports rejected hunks, offsets that concern you, or failed files, stop and locate a patch explicitly updated for that kernel version. Do not force it with `--fuzz` or `--force`.
+
+Apply it only after the dry-run succeeds:
+
+    patch -p1 < 0001-bore-cachy.patch
+
+The patch adds BORE scheduler code to the kernel; it modifies scheduler and task-management source files, not just `.config`. It introduces `CONFIG_SCHED_BORE` and `CONFIG_MIN_BASE_SLICE_NS`. It identifies the BORE implementation as version 7.0.0. BORE modifies the upstream fair scheduler/EEVDF path; it is not a separate scheduler class.
+
+If you do **not** want BORE, skip this entire subsection and build the unmodified upstream kernel as described below.
+
 For stronger supply-chain verification, download the matching kernel.org PGP signature and verify the tarball against a trusted kernel maintainer key. A checksum downloaded from the same untrusted mirror is not an independent authenticity check.
 
 ## 2.3 Reuse the working RHEL kernel configuration
@@ -34,22 +62,36 @@ The RHEL config can reference Red Hat certificate files that are not present in 
     scripts/config --set-str SYSTEM_TRUSTED_KEYS ""
     scripts/config --set-str SYSTEM_REVOCATION_KEYS ""
 
-Set a unique local version so this kernel cannot be confused with the distribution kernel:
+Set a unique local version so this kernel cannot be confused with the distribution kernel. For the ordinary upstream build, use `-custom`. If you applied BORE, use a distinct suffix such as `-custom-bore` so its kernel release and DKMS modules cannot be confused with the non-BORE build:
 
+    # Choose exactly one:
     scripts/config --set-str LOCALVERSION "-custom"
+    # BORE build instead:
+    # scripts/config --set-str LOCALVERSION "-custom-bore"
+
     scripts/config --disable LOCALVERSION_AUTO
+
+If you applied the BORE patch, explicitly enable it:
+
+    scripts/config --enable SCHED_BORE
+
+Then resolve the configuration:
+
     make olddefconfig
 
 Review the settings:
 
-    grep '^CONFIG_LOCALVERSION=' .config
-    grep '^CONFIG_LOCALVERSION_AUTO=' .config
+    grep -E '^(CONFIG_LOCALVERSION=|CONFIG_LOCALVERSION_AUTO=|CONFIG_SCHED_BORE=|CONFIG_MIN_BASE_SLICE_NS=)' .config
 
-Expected values are -custom and n. A version-specific suffix such as -custom738 is also suitable.
+For a BORE build, confirm `CONFIG_SCHED_BORE=y`. The patch supplies a default `CONFIG_MIN_BASE_SLICE_NS=2000000`; keep that default for the first test. For a standard upstream build, `CONFIG_SCHED_BORE` should not be enabled.
 
 ## 2.4 Build binary RPMs
 
     make -j"$(nproc)" binrpm-pkg
+
+For a BORE build, the kernel release should include the distinct suffix, for example `7.3.8-custom-bore`. Verify it before installing:
+
+    make -s kernelrelease
 
 This can take a while. Binary RPMs are normally placed under:
 
