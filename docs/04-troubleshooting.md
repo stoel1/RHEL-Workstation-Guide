@@ -123,6 +123,12 @@ Inspect the plugin report:
 
     sudo dnf nvidia-plugin
 
+When you are booted into the **official RHEL kernel** and need its matching RHEL development packages, the previously used workaround was to disable the NVIDIA plugin for that one DNF transaction:
+
+    sudo dnf --disableplugin=nvidia install kernel-devel-$(uname -r) kernel-devel-matched kernel-headers
+
+Do not use this command to install the custom upstream `kernel-devel` RPM. That separate package has the `kernel-devel-matched` dependency conflict described in chapter 2 and must be handled using the procedure there.
+
 This warning is associated with the precompiled kmod workflow. This guide targets the DKMS open-module package for the custom upstream kernel. Verify which NVIDIA kernel-module packages are installed and review the DNF transaction. Do not force-install a precompiled module that was not built for the running kernel.
 
 ## 4.10 DKMS reports an incomplete CXL type (`struct cxl_dev_state`)
