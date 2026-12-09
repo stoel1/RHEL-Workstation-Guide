@@ -62,7 +62,7 @@ Install DKMS and the C++ compiler:
 sudo dnf install -y dkms gcc-c++
 ```
 
-The NVIDIA 610.57.04 DKMS package required DKMS >= 3.1.8, gcc-c++, and an exactly matching `nvidia-kmod-common` package version. EPEL 10 supplied DKMS 3.4.3 in the earlier RHEL 10.2 setup.
+During an earlier RHEL 10.2 package test, NVIDIA 610.57.04 required DKMS >= 3.1.8, `gcc-c++`, and an exactly matching `nvidia-kmod-common` package version. EPEL 10 supplied DKMS 3.4.3 in that environment; this is a dependency observation, not an end-to-end compatibility result.
 
 Verify the installed packages:
 
@@ -102,7 +102,7 @@ sudo dnf install nvidia-driver kmod-nvidia-open-dkms
 
 This selects the versions currently offered by the enabled NVIDIA repository. Before confirming the transaction, inspect the proposed package versions and verify that `nvidia-driver`, `kmod-nvidia-open-dkms`, and `nvidia-kmod-common` resolve to a mutually compatible, matching NVIDIA release. If you need to pin a historical release such as 615.71.10, first inspect the exact available NEVRAs with `dnf repoquery --show-duplicates`; do not assume that appending a version to the package name is a valid package specification.
 
-The known-good historical driver version used in the project tests was 615.71.10. The exact DNF install command for that historical transaction was not preserved, so the generic package-name command above follows NVIDIA's documented RHEL 10 syntax rather than claiming that a version-suffixed command was tested.
+The historical end-to-end working driver version was 615.71.10. The exact DNF install command for that historical transaction was not retained, so the generic package-name command above follows NVIDIA's documented RHEL 10 syntax rather than claiming that a version-suffixed command was tested.
 
 Do not use the precompiled `kmod-nvidia-open` package for the custom upstream kernel: those precompiled modules are built for specific distribution kernels. The DKMS package is needed to compile against the custom kernel.
 
@@ -117,50 +117,75 @@ Set `NVVER` to the exact NVIDIA module version shown by `dkms status`; do not in
 
 ```bash
 NVVER=<version-from-dkms-status>
-printf 'Using NVIDIA DKMS version: %s\\n' "$NVVER"
+printf 'Using NVIDIA DKMS version: %s\n' "$NVVER"
 ```
 
 The RPM installation may trigger DKMS autoinstall attempts for every kernel currently installed, including the retained RHEL kernel. A failure for one kernel does not by itself prove that the build for your running custom kernel failed. Check the DKMS status and build log for each kernel release separately, and do not confuse a failed stock-kernel build with a successful custom-kernel build.
 
 ## 3.5 Apply the Linux 7.3 DMEM API compatibility patch when needed
 
-A real compatibility issue was encountered with NVIDIA 615.71.10 on Linux 7.3.0. The kernel changed the `dmem_cgroup_register_region()` API. NVIDIA's source still used the older call:
+A historical compatibility issue was observed with NVIDIA `615.71.10` on Linux `7.3.0`: the kernel changed the `dmem_cgroup_register_region()` API. The old NVIDIA source used `dmem_cgroup_register_region(size, name)`, while the Linux 7.3 interface expects a pointer to `struct dmem_cgroup_init`.
+
+This is a **version-specific workaround**, not a general NVIDIA patch. Do not apply it unless the DKMS build fails on this exact API and inspection confirms that the installed NVIDIA source still uses the old call. Newer driver releases may already contain the required compatibility code.
+
+Resolve the DKMS source path using the version selected in section 3.4. The path under `/var/lib/dkms` is commonly a symlink into `/usr/src`:
 
 ```bash
-dmem_cgroup_register_region(size, name)
+SOURCE_DIR=$(readlink -f "/var/lib/dkms/nvidia/$NVVER/source")
+SOURCE_FILE="$SOURCE_DIR/kernel-open/nvidia/os-interface.c"
+test -f "$SOURCE_FILE" || { echo "Source file not found: $SOURCE_FILE"; exit 1; }
+grep -n -A12 -B8 'dmem_cgroup_register_region' "$SOURCE_FILE"
 ```
 
-The Linux 7.3 interface expects a pointer to `struct dmem_cgroup_init`. In the tested 615.71.10 source tree, the affected file was:
+If the source already contains a version-aware implementation, stop; no patch is needed. If the exact old call is present, generate a unified patch against the actual installed source. The generator aborts unless it finds exactly one occurrence:
 
 ```bash
-/var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c
-```
+cd "$SOURCE_DIR"
+python3 - <<'PY'
+from pathlib import Path
+import difflib
 
-First inspect the source. If the driver release already contains a version-aware Linux 7.3 implementation, **do not apply this patch again**.
-
-Back up the source file:
-
-```bash
-sudo cp /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c \
-  /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c.orig
-```
-
-In the `os_dmem_cgroup_register_region()` implementation, make the call conditional on the kernel version:
-
-```bash
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
-    region = dmem_cgroup_register_region(
-        &(struct dmem_cgroup_init){ .size = size }, name);
+path = Path("kernel-open/nvidia/os-interface.c")
+old = path.read_text()
+needle = "region = dmem_cgroup_register_region(size, name);"
+replacement = """#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+        region = dmem_cgroup_register_region(
+            &(struct dmem_cgroup_init){ .size = size }, name);
 #else
-    region = dmem_cgroup_register_region(size, name);
-#endif
+        region = dmem_cgroup_register_region(size, name);
+#endif"""
+if old.count(needle) != 1:
+    raise SystemExit(
+        f"Expected exactly one old API call; found {old.count(needle)}. "
+        "Do not patch this source."
+    )
+
+new = old.replace(needle, replacement, 1)
+diff = difflib.unified_diff(
+    old.splitlines(True),
+    new.splitlines(True),
+    fromfile=str(path),
+    tofile=str(path),
+    n=5,
+)
+patch = "".join(diff)
+if not patch:
+    raise SystemExit("No patch generated")
+
+Path("dmem-linux-7.3.patch").write_text(patch)
+print(patch)
+PY
 ```
 
-Keep the surrounding function's existing variable names and return/error handling; the snippet above replaces the old API call, it is not a replacement for the entire function.
+Review and dry-run the generated patch before applying it:
 
-The earlier attempted declaration using a local `struct dmem_cgroup_init init` produced an incomplete-type error. The tested form uses a compound literal, as shown above.
+```bash
+cat dmem-linux-7.3.patch
+patch --dry-run -p0 < dmem-linux-7.3.patch
+patch -p0 < dmem-linux-7.3.patch
+```
 
-This patch is specific to the affected NVIDIA source/kernel API combination. Check newer NVIDIA driver source before applying it, and do not assume the same patch is appropriate for every future kernel release.
+If the source does not match exactly or the dry-run fails, stop. Do not force the patch or modify the context by guesswork. Keep the generated `dmem-linux-7.3.patch` together with the exact NVIDIA version and kernel release for which it was created. A driver update can replace the DKMS source tree and remove the change; repeat the inspection after every driver update.
 
 ## 3.6 Build and install the DKMS module
 
