@@ -70,7 +70,7 @@ A module built for the RHEL kernel does not prove that a module exists for the u
 
 Do not mix the NVIDIA .run installer with RPM/DNF-managed NVIDIA packages. Use one installation method only.
 
-## 4.5 NVIDIA works on RHEL kernel but not custom kernel
+## 4.5 Custom kernel fails; boot using the RHEL fallback
 
 This usually means the custom-kernel module build failed, matching development files are missing, or the module was not rebuilt after a kernel/driver update.
 
