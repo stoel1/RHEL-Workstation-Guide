@@ -14,12 +14,12 @@ All optional kernel-source patches and kernel build/configuration changes belong
 
 When additional optimization guides are added, their instructions should be linked here and applied at the appropriate stage below. Keep runtime tuning (for example CPU energy/performance policy) separate from compile-time kernel options; it does not belong in the kernel source patching stage.
 
-## 2.1 Find the latest stable release
+## 2.1 Select the upstream source release
 
 Use the exact upstream source release **7.3.8** for the recorded BORE test. Do not substitute a release candidate source archive or assume a patch for one 7.3.x point release applies to another.
 
 ```bash
-KVER=7.3.7
+KVER=7.3.8
 ```
 
 ## 2.2 Download, verify and unpack
@@ -275,12 +275,6 @@ done
 
 Confirm that the list contains the kernel image/package RPM and any runtime subpackages produced for this exact release. Because the RPM directory was cleaned before the build and the glob includes the exact local release, packages from another kernel variant or an earlier rebuild cannot be mixed into this transaction.
 
-Install the custom kernel runtime RPMs. The tested RHEL 10.3 procedure used RPM directly; the runtime kernel RPM installed successfully and registered a GRUB entry. Its package transaction also triggered an automatic DKMS attempt, which failed initially on the objtool issue documented in [chapter 3, section 3.11](03-nvidia-driver.md#311-nvidia-6207010-dkms-build-objtool-reports-a-naked-return-in-the-rethunk-build-on-linux-738-bore). That DKMS failure did not undo the kernel RPM installation:
-
-```bash
-sudo rpm -ivh "${KERNEL_RPMS[@]}"
-```
-
 ### Prepare the custom kernel-devel tree without replacing RHEL packages
 
 Do **not** install the upstream `kernel-headers` RPM. On this RHEL 10.3 system it declared older `kernel-headers` packages obsolete, which would replace the distribution's userspace headers. Keep the RHEL `kernel-headers`, `kernel-devel`, and `kernel-devel-matched` packages intact.
@@ -334,6 +328,12 @@ test -f "/usr/src/kernels/$KREL/Module.symvers"
 ```
 
 This manual extraction is a tested workaround for the observed RHEL package conflicts. The kernel-devel RPM is not registered as installed in RPM's database; DKMS uses the extracted build tree through `/lib/modules/$KREL/build`. Do not assume `rpm -q kernel-devel` will report the custom tree as an installed RPM.
+
+Install the custom kernel runtime RPMs. The tested RHEL 10.3 procedure used RPM directly; the runtime kernel RPM installed successfully and registered a GRUB entry. Its package transaction also triggered an automatic DKMS attempt, which failed initially on the objtool issue documented in [chapter 3, section 3.11](03-nvidia-driver.md#311-nvidia-6207010-dkms-build-objtool-reports-a-naked-return-in-the-rethunk-build-on-linux-738-bore). That DKMS failure did not undo the kernel RPM installation:
+
+```bash
+sudo rpm -ivh "${KERNEL_RPMS[@]}"
+```
 
 Verify installed packages and boot files:
 
@@ -403,6 +403,6 @@ sudo grubby --default-kernel
 sudo grubby --info=ALL
 ```
 
-If the machine does not boot correctly, select the retained Red Hat kernel from GRUB. Do not proceed to NVIDIA until the custom kernel boots reliably and its matching kernel-devel directory exists.
+If NVIDIA packages were already installed for another kernel, the kernel RPM transaction may have attempted DKMS automatically. If that build failed, inspect the matching `make.log`, apply only the release-specific workaround documented in chapter 3 if applicable, then run `dkms build` and `dkms install` for this exact `KREL` and regenerate its initramfs before rebooting. If NVIDIA is not installed yet, complete the first-boot checks now and continue to chapter 3 afterward. If the machine does not boot correctly, select the retained Red Hat kernel from GRUB. Do not proceed until the custom kernel boots reliably and its matching development tree exists.
 
 **Checkpoint:** the upstream stable kernel is installed as default, boots successfully, and the official RHEL kernel remains available as fallback. Continue to [chapter 3](03-nvidia-driver.md).
