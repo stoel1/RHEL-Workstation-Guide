@@ -1,97 +1,199 @@
-# 3. Install and verify the NVIDIA driver
+# 3. Install and build the NVIDIA open driver
 
-Install NVIDIA only after the upstream kernel is running and its matching kernel-devel package is installed.
+**Do not treat this as a normal plug-and-play NVIDIA installation.** This chapter is specifically for the upstream custom kernel built in chapter 2. On this system, NVIDIA DKMS required a matching custom kernel development tree, extra build dependencies, a kernel-version compatibility patch, module signing, and a separate check for Nouveau claiming the GPU.
 
-The reference GPU is an NVIDIA GeForce RTX 5070 (Blackwell). Blackwell requires NVIDIA's **open kernel modules**. RHEL's precompiled kmod stream targets supported Red Hat kernels; it is not the correct choice for an independently built upstream kernel. Use the DKMS open-module package so the module can be built for the custom kernel.
+The known-good reference combination from the project testing was NVIDIA **615.71.10** with Linux **7.3.0-custom** and an RTX 5070. Driver and kernel releases change; do not blindly apply an old patch to a newer NVIDIA source tree. First check whether the current driver already contains the compatibility change.
 
-Official reference: [NVIDIA Driver Installation Guide — RHEL](https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/latest/red-hat-enterprise-linux.html).
+## 3.1 Confirm the custom kernel development tree
 
-## 3.1 Confirm custom-kernel prerequisites
+Boot the custom kernel and check:
 
     uname -r
-    test -e "/usr/src/kernels/$(uname -r)/Makefile" && echo "kernel-devel is present"
+    test -e "/usr/src/kernels/$(uname -r)/Makefile" && echo "matching kernel-devel is present"
     gcc --version
+    g++ --version
+    make --version
 
-If the matching kernel-devel directory is missing, return to chapter 2. Do not use RHEL's kernel-devel-matched package as a substitute for the custom kernel's own build tree.
+The custom kernel's kernel-devel package must match `uname -r` exactly. Do not substitute RHEL's `kernel-devel-matched` package for the custom upstream build tree.
 
-## 3.2 Enable repositories required by NVIDIA
+### NVIDIA DNF plugin can filter kernel development packages
 
-NVIDIA's RHEL 10 instructions require BaseOS, AppStream, CodeReady Builder and EPEL for the DKMS dependency path.
+During earlier RHEL 10 testing, the NVIDIA DNF plugin filtered `kernel-devel`, `kernel-devel-matched` and `kernel-headers` because no precompiled NVIDIA module existed for the target kernel. This guide uses DKMS, so the matching custom development package is required.
+
+When installing that exact kernel-devel package, disable the NVIDIA plugin for that transaction:
+
+    sudo dnf --disableplugin=nvidia install /path/to/kernel-devel-<exact-custom-release>.rpm
+
+Use the actual RPM filename created in chapter 2. Do not disable the plugin globally without a reason.
+
+## 3.2 Install DKMS build dependencies
+
+Enable the RHEL 10 repositories used by the build:
 
     sudo subscription-manager repos \
       --enable=rhel-10-for-x86_64-baseos-rpms \
       --enable=rhel-10-for-x86_64-appstream-rpms \
       --enable=codeready-builder-for-rhel-10-x86_64-rpms
 
-Install EPEL 10 using the official Fedora Project release package:
+Install EPEL 10:
 
     sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm -y
 
-Refresh metadata:
+Install DKMS and the C++ compiler:
 
-    sudo dnf clean expire-cache
-    sudo dnf makecache
+    sudo dnf install -y dkms gcc-c++
 
-Do not add Fedora repositories. EPEL is a separate add-on repository for Enterprise Linux.
+The NVIDIA 610.57.04 DKMS package required DKMS >= 3.1.8, gcc-c++, and an exactly matching `nvidia-kmod-common` package version. EPEL 10 supplied DKMS 3.4.3 in the earlier RHEL 10.2 setup.
 
-## 3.3 Add NVIDIA's official RHEL 10 x86_64 repository
+Verify the installed packages:
 
-Use the x86_64 repository, not sbsa (which is for aarch64):
+    rpm -q dkms gcc gcc-c++ kernel-devel
+    dkms --version
+
+Do not proceed if DKMS or the matching kernel development tree is missing.
+
+## 3.3 Configure NVIDIA's official repository
+
+Add NVIDIA's official RHEL 10 x86_64 CUDA repository:
 
     sudo dnf config-manager --add-repo \
       https://developer.download.nvidia.com/compute/cuda/repos/rhel10/x86_64/cuda-rhel10.repo
     sudo dnf clean expire-cache
     sudo dnf makecache
 
-The repository provides NVIDIA driver packages as well as CUDA packages. This guide installs the driver only; it does not install the CUDA toolkit.
+This is the x86_64 repository, not the aarch64 `sbsa` repository. Do not mix it with unrelated NVIDIA driver repositories or the NVIDIA .run installer.
 
-## 3.4 Install open DKMS driver packages
+## 3.4 Install the open DKMS driver packages
 
-Install the desktop driver and open DKMS kernel-module package:
+For the known-good 615.71.10 test combination, the package family was:
 
-    sudo dnf install nvidia-driver kmod-nvidia-open-dkms -y
+    sudo dnf install nvidia-driver-615.71.10 kmod-nvidia-open-dkms-615.71.10
 
-This is NVIDIA's documented RHEL 10 desktop installation package combination for open kernel modules. The DKMS package matters because the active kernel is a custom upstream build.
+Package availability and exact release suffixes can change. Before confirming the transaction, inspect that the driver and `kmod-nvidia-open-dkms` resolve to the **same NVIDIA version** and that `nvidia-kmod-common` resolves to the exact dependency version required by that DKMS package.
 
-Review the DNF transaction before confirming it. If DNF proposes removing the custom kernel, removing the RHEL kernel, or replacing core kernel packages, answer no and investigate. Do not mix multiple NVIDIA installation methods.
+Do not use the precompiled `kmod-nvidia-open` package for the custom upstream kernel: those precompiled modules are built for specific distribution kernels. The DKMS package is needed to compile against the custom kernel.
 
-## 3.5 Build and load the NVIDIA module
+After installation, identify the actual DKMS module version:
 
-Check DKMS status:
+    dkms status
+    rpm -qa | grep -E 'nvidia|dkms' | sort
 
-    sudo dkms status
+Use the exact version reported by DKMS in the remaining commands. The examples below use 615.71.10.
 
-If the module has not been built for the running kernel, inspect the DKMS output and build log before retrying. The target kernel must match uname -r exactly and its build tree must exist under /usr/src/kernels/.
+## 3.5 Apply the Linux 7.3 DMEM API compatibility patch when needed
 
-After a successful module build, rebuild initramfs and reboot:
+A real compatibility issue was encountered with NVIDIA 615.71.10 on Linux 7.3.0. The kernel changed the `dmem_cgroup_register_region()` API. NVIDIA's source still used the older call:
 
-    sudo dracut --force
-    sudo reboot
+    dmem_cgroup_register_region(size, name)
 
-## 3.6 Verify the driver
+The Linux 7.3 interface expects a pointer to `struct dmem_cgroup_init`. In the tested 615.71.10 source tree, the affected file was:
 
-After reboot:
+    /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c
+
+First inspect the source. If the driver release already contains a version-aware Linux 7.3 implementation, **do not apply this patch again**.
+
+Back up the source file:
+
+    sudo cp /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c \
+      /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c.orig
+
+In the `os_dmem_cgroup_register_region()` implementation, make the call conditional on the kernel version:
+
+    #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+        region = dmem_cgroup_register_region(
+            &(struct dmem_cgroup_init){ .size = size }, name);
+    #else
+        region = dmem_cgroup_register_region(size, name);
+    #endif
+
+Keep the surrounding function's existing variable names and return/error handling; the snippet above replaces the old API call, it is not a replacement for the entire function.
+
+The earlier attempted declaration using a local `struct dmem_cgroup_init init` produced an incomplete-type error. The tested form uses a compound literal, as shown above.
+
+This patch is specific to the affected NVIDIA source/kernel API combination. Check newer NVIDIA driver source before applying it, and do not assume the same patch is appropriate for every future kernel release.
+
+## 3.6 Build and install the DKMS module
+
+Run the build explicitly for the running custom kernel. Use the exact module version shown by `dkms status`:
+
+    sudo dkms build nvidia/615.71.10 -k "$(uname -r)" --force
+
+If the build succeeds:
+
+    sudo dkms install nvidia/615.71.10 -k "$(uname -r)" --force
+    sudo depmod -a "$(uname -r)"
+
+The known-good Linux 7.3.0 test completed both commands successfully. DKMS built the five NVIDIA modules:
+
+- `nvidia.ko`
+- `nvidia-modeset.ko`
+- `nvidia-drm.ko`
+- `nvidia-uvm.ko`
+- `nvidia-peermem.ko`
+
+If the build fails, stop and inspect the first compiler error in the DKMS `make.log`. Do not continue to module loading after a failed build.
+
+    sudo find /var/lib/dkms -name make.log -print
+
+### Objtool / MITIGATION_RETHUNK failure
+
+An earlier NVIDIA 615.71.09 build on kernel 7.2.9-custom failed with:
+
+    objtool: ... 'naked' return found in MITIGATION_RETHUNK build
+
+The kernel configuration included `CONFIG_MITIGATION_RETHUNK=y` and `CONFIG_OBJTOOL=y`. Attempts to work around this by changing kernel configuration or adding per-object objtool flags did not provide a reliable fix. The later known-good combination used NVIDIA 615.71.10. Do not copy speculative objtool edits into a new driver build; if this error returns, record the exact kernel release, driver version and DKMS build log before choosing a compatibility fix.
+
+## 3.7 Module signing and Secure Boot
+
+In the tested 7.3.0-custom setup, DKMS signed all five modules using:
+
+- Private key: `/var/lib/dkms/mok.key`
+- Certificate: `/var/lib/dkms/mok.pub`
+- Sign tool: `/lib/modules/7.3.0-custom/build/scripts/sign-file`
+
+Check whether DKMS has a signing key configured and whether the certificate is enrolled:
+
+    mokutil --sb-state
+    sudo mokutil --list-enrolled
+
+When Secure Boot is enabled, the kernel must trust the key used to sign the NVIDIA modules. If the key is not enrolled, enroll the public certificate using the MOK procedure and complete enrollment at the firmware boot screen. Do not assume that a DKMS build succeeding means the kernel will accept the module.
+
+Check module metadata:
+
+    modinfo nvidia | grep -E '^(filename|version|vermagic|signer):'
+
+The vermagic must match the running custom kernel release.
+
+## 3.8 Check whether Nouveau already owns the GPU
+
+A successful DKMS build does not guarantee that the NVIDIA driver can claim the GPU. During earlier testing, `modprobe nvidia` failed with `No such device` because the RTX 5070 was already bound to Nouveau.
+
+Inspect the GPU binding:
+
+    lspci -k -d 10de:
+    lsmod | grep -E '^(nouveau|nvidia)'
+
+If the GPU is bound to Nouveau, follow the NVIDIA package's documented Nouveau-conflict procedure for the installed driver release, rebuild initramfs, and reboot. Do not add duplicate or conflicting blacklist files blindly. After reboot, verify that `Kernel driver in use` is `nvidia`, not `nouveau`.
+
+## 3.9 Verify the complete working setup
+
+Run these checks while booted into the custom kernel:
 
     uname -r
+    dkms status
+    modinfo nvidia | grep -E '^(filename|version|vermagic|signer):'
+    lsmod | grep '^nvidia'
+    lspci -k -d 10de:
     nvidia-smi
 
-Additional checks:
+The known-good reference result was:
 
-    lsmod | grep -E '^nvidia'
-    modinfo nvidia | grep -E '^(version|license|filename):'
-    lspci -k -d 10de:
+- Kernel: `7.3.0-custom`
+- NVIDIA driver / KMD: `615.71.10`
+- GPU: GeForce RTX 5070
+- Module path: `/lib/modules/7.3.0-custom/extra/nvidia.ko`
+- Module vermagic: `7.3.0-custom SMP preempt mod_unload modversions`
 
-Confirm that:
-
-- uname -r still reports the custom upstream kernel.
-- nvidia-smi detects the RTX 5070 and reports a driver version.
-- lspci -k shows the NVIDIA device using nvidia as its kernel driver.
-- NVIDIA modules are loaded.
-
-If the driver works only after booting the RHEL kernel, the custom-kernel DKMS build is not complete. Return to the troubleshooting chapter.
-
-## Completion
-
-The guide is complete when the custom upstream stable kernel is the default, the RHEL kernel remains available as fallback, and nvidia-smi works while booted into the custom kernel.
+The guide is complete only when `nvidia-smi` detects the RTX 5070 while the machine is running the custom upstream kernel. A DKMS status of `installed` by itself is not sufficient.
 
 No Steam, gaming, GNOME customization, monitoring or other post-driver configuration is included.
