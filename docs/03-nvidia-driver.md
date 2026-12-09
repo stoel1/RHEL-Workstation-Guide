@@ -6,12 +6,13 @@ The reference results below are historical validation records. The exact test da
 
 | Kernel | NVIDIA version | Result | Notes |
 |---|---:|---|---|
+| `7.3.8-bore` | `620.70.10` | **Tested working (9 Dec 2026)** | BORE 7.0.0; RTX 5070; DKMS build/install succeeded; booted successfully; `nvidia-smi` detected the GPU with display active; `kernel.sched_bore=1`. |
+| `7.3.7-custom` | `620.70.10` | **Tested working** | RTX 5070; DKMS modules built/installed and `nvidia-smi` succeeded after boot. |
 | `7.3.0-custom` | `615.71.10` | **Tested working** | RTX 5070; DKMS installed and `nvidia-smi` succeeded. |
 | `7.3.1-custom` | `615.71.10` | **Reported working** | `nvidia-smi` succeeded after boot. |
 | `7.2.11-custom` | `615.71.10` | **DKMS build tested** | Successful custom-kernel module build/install was recorded. |
 | `7.2.9-custom` | `615.71.09` | **Failed** | Objtool / `MITIGATION_RETHUNK` error. |
 | `6.12.0-264.9.1.el10_3` (RHEL) | `615.71.10` | **Failed DKMS autoinstall** | Incomplete `struct cxl_dev_state` type; this does not establish failure on the upstream kernel. |
-| `7.3.8-custom` | `615.71.10` | **Not tested** | Do not assume compatibility from the older 7.3.x results. |
 
 NVIDIA `610.57.04` was also encountered during dependency and DKMS testing, but no complete end-to-end working result is recorded here.
 
@@ -27,7 +28,7 @@ g++ --version
 make --version
 ```
 
-The custom kernel's kernel-devel package must match `uname -r` exactly. Do not substitute RHEL's `kernel-devel-matched` package for the custom upstream build tree.
+The custom kernel's development tree must match `uname -r` exactly. On the tested RHEL 10.3 setup, the custom tree was extracted from the upstream kernel-devel RPM into `/usr/src/kernels/$KREL` and linked from `/lib/modules/$KREL/build`; it was not registered as an installed RPM. Do not substitute RHEL's `kernel-devel-matched` package for the custom upstream build tree.
 
 If you built the optional BORE variant or another custom configuration from [chapter 2's optional build customizations](02-upstream-kernel.md#optional-build-customizations), its kernel release may have a separate suffix (for example `-custom-bore`). DKMS must build NVIDIA modules for that exact release. Do not reuse a DKMS result from another kernel variant; each distinct kernel release needs its own module build.
 
@@ -310,13 +311,17 @@ lspci -k -d 10de:
 nvidia-smi
 ```
 
-The known-good reference result was:
+The latest end-to-end reference result (9 December 2026) was:
 
-- Kernel: `7.3.0-custom`
-- NVIDIA driver / KMD: `615.71.10`
-- GPU: GeForce RTX 5070
-- Module path: `/lib/modules/7.3.0-custom/extra/nvidia.ko`
-- Module vermagic: `7.3.0-custom SMP preempt mod_unload modversions`
+- Kernel: `7.3.8-bore`
+- BORE: `CONFIG_SCHED_BORE=y`; runtime `kernel.sched_bore=1`
+- NVIDIA driver / KMD: `620.70.10`
+- GPU: GeForce RTX 5070 (Blackwell)
+- Display: active; GNOME Shell and Xwayland appeared in `nvidia-smi`
+- DKMS: all five open modules built, signed and installed (`nvidia`, `nvidia-modeset`, `nvidia-drm`, `nvidia-uvm`, `nvidia-peermem`)
+- The machine rebooted successfully into this exact kernel/driver combination.
+
+Earlier validated reference results include Linux `7.3.0-custom` with NVIDIA `615.71.10`.
 
 The guide is complete only when `nvidia-smi` detects the RTX 5070 while the machine is running the custom upstream kernel. A DKMS status of `installed` by itself is not sufficient.
 
@@ -411,7 +416,7 @@ Then retry the build for the exact custom kernel:
 sudo dkms build nvidia/620.70.10 -k 7.3.7-custom
 ```
 
-**Observed result in this test:** the DKMS build completed successfully and signed all five modules: `nvidia.ko`, `nvidia-modeset.ko`, `nvidia-drm.ko`, `nvidia-uvm.ko`, and `nvidia-peermem.ko`. At the time this note was written, the subsequent DKMS install and boot-time validation had not yet been confirmed. Therefore this is a confirmed build workaround, not yet a confirmed end-to-end working NVIDIA setup for Linux 7.3.7.
+**Observed result in this test:** the DKMS build completed successfully and signed all five modules: `nvidia.ko`, `nvidia-modeset.ko`, `nvidia-drm.ko`, `nvidia-uvm.ko`, and `nvidia-peermem.ko`. Subsequent installation and boot-time testing on `7.3.7-custom` with NVIDIA `620.70.10` also succeeded; this is a separate tested kernel/driver combination from the 7.3.8-bore procedure below.
 
 If the workaround does not resolve the error, or if the kernel-devel Makefile differs, stop and inspect the new `make.log`. Do not blindly apply this edit to another kernel release or overwrite a different kernel-devel tree. The backup can be restored with:
 
@@ -423,7 +428,90 @@ sudo cp -a /usr/src/kernels/7.3.7-custom/scripts/Makefile.lib.bak-nvidia \
 A kernel-devel package update may replace this local change. Recheck the file and reapply only after verifying that the same objtool issue still occurs.
 
 
-## 3.11 Hold NVIDIA driver packages to avoid automatic updates
+
+
+## 3.11 NVIDIA 620.70.10 DKMS build: objtool reports a naked return in the RETHUNK build on Linux 7.3.8-bore
+
+On RHEL 10.3, the NVIDIA open DKMS module `620.70.10` initially failed to build for `7.3.8-bore`. The DKMS log contained repeated errors such as:
+
+```text
+nvidia.o: error: objtool: sessionRemoveDependency_IMPL+0x4b: 'naked' return found in MITIGATION_RETHUNK build
+```
+
+The kernel configuration retained the hardening-related options, including:
+
+```text
+CONFIG_X86_KERNEL_IBT=y
+CONFIG_CALL_PADDING=y
+CONFIG_MITIGATION_RETHUNK=y
+CONFIG_MITIGATION_SLS=y
+CONFIG_OBJTOOL=y
+CONFIG_OBJTOOL_WERROR=y
+CONFIG_FUNCTION_PADDING_BYTES=16
+CONFIG_MITIGATION_CALL_DEPTH_TRACKING=y
+```
+
+The extracted development tree was `/usr/src/kernels/7.3.8-bore`, with `/lib/modules/7.3.8-bore/build` pointing to it. In this Linux 7.3.8 source version, the relevant `objtool-args` entries in `scripts/Makefile.lib` were not already enclosed by an `ifndef KBUILD_EXTMOD` block.
+
+### Workaround tested
+
+A backup was made first:
+
+```bash
+sudo cp /usr/src/kernels/7.3.8-bore/scripts/Makefile.lib \
+  /usr/src/kernels/7.3.8-bore/scripts/Makefile.lib.bak-nvidia
+```
+
+The `--rethunk` and `--sls` objtool arguments were then placed inside an `ifndef KBUILD_EXTMOD` block. This prevents those two objtool validation passes from being applied to external modules such as NVIDIA DKMS modules, while retaining the corresponding kernel configuration options:
+
+```make
+ifndef KBUILD_EXTMOD
+objtool-args-$(CONFIG_MITIGATION_RETHUNK) += --rethunk
+objtool-args-$(CONFIG_MITIGATION_SLS) += --sls
+endif
+```
+
+The exact edit used on this tree was:
+
+```bash
+sudo python3 - <<'PY'
+from pathlib import Path
+
+p = Path("/usr/src/kernels/7.3.8-bore/scripts/Makefile.lib")
+s = p.read_text()
+old = """objtool-args-$(CONFIG_MITIGATION_RETHUNK)\t\t+= --rethunk
+objtool-args-$(CONFIG_MITIGATION_SLS)\t\t\t+= --sls"""
+new = """ifndef KBUILD_EXTMOD
+objtool-args-$(CONFIG_MITIGATION_RETHUNK)\t\t+= --rethunk
+objtool-args-$(CONFIG_MITIGATION_SLS)\t\t\t+= --sls
+endif"""
+if s.count(old) != 1:
+    raise SystemExit("Expected objtool lines not found exactly once; nothing changed.")
+p.write_text(s.replace(old, new))
+PY
+```
+
+**Security and validation limitation:** this is a targeted compatibility workaround, not a general kernel fix. It does not turn off `CONFIG_MITIGATION_RETHUNK` or `CONFIG_MITIGATION_SLS` for the kernel itself. However, objtool's RETHUNK and SLS validation is skipped for external modules built against this modified development tree. A successful NVIDIA build therefore does **not** prove that the NVIDIA module passed those objtool checks or has equivalent mitigation coverage. Keep the backup and re-evaluate this workaround when changing kernel or NVIDIA versions. Do not blindly apply it to a different kernel-devel tree.
+
+Retry DKMS for the exact release:
+
+```bash
+sudo dkms build nvidia/620.70.10 -k 7.3.8-bore
+sudo dkms install nvidia/620.70.10 -k 7.3.8-bore
+```
+
+**Observed result (9 December 2026):** both commands completed successfully. DKMS signed and installed all five modules: `nvidia.ko`, `nvidia-modeset.ko`, `nvidia-drm.ko`, `nvidia-uvm.ko`, and `nvidia-peermem.ko`.
+
+The initramfs was then generated and the system rebooted into `7.3.8-bore`. Post-boot checks confirmed:
+
+- `uname -r` returned `7.3.8-bore`.
+- `nvidia-smi` reported NVIDIA-SMI/KMD `620.70.10`, CUDA UMD `13.5`, and the GeForce RTX 5070.
+- The display was active; GNOME Shell and Xwayland were visible in the NVIDIA process list.
+- `cat /proc/sys/kernel/sched_bore` returned `1`.
+
+This is a successful test of this exact workstation configuration. It is not a general guarantee for other hardware, kernels or driver versions.
+
+## 3.12 Hold NVIDIA driver packages to avoid automatic updates
 
 **Recommendation:** after a known-good NVIDIA DKMS build, pin the installed NVIDIA packages with DNF versionlock and disable GNOME Software's automatic update downloads. This is the method used on this workstation. It reduces the chance that an unattended driver update changes a working DKMS/kernel combination.
 
