@@ -140,6 +140,36 @@ make olddefconfig
 make syncconfig
 ```
 
+### CPU and scheduler configuration used in the workstation test
+
+The copied RHEL configuration retained the following relevant CPU/scheduler options in the tested build. Verify the actual resolved `.config` rather than assuming every option is available in every kernel point release:
+
+```text
+CONFIG_PREEMPT=y
+CONFIG_PREEMPT_DYNAMIC=y
+CONFIG_SCHED_CORE=y
+CONFIG_SCHED_CLASS_EXT=y
+CONFIG_SCHED_BORE=y
+CONFIG_SCHED_AUTOGROUP=y
+CONFIG_HZ_1000=y
+CONFIG_HZ=1000
+CONFIG_SCHED_HRTICK=y
+CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=y
+CONFIG_X86_INTEL_PSTATE=y
+CONFIG_INTEL_IDLE=y
+CONFIG_SCHED_SMT=y
+CONFIG_SCHED_CLUSTER=y
+CONFIG_SCHED_MC=y
+```
+
+The Intel hybrid P-core/E-core topology is discovered by the kernel; no separate P-core/E-core scheduler switch was enabled. These are recorded configuration choices, not a claim that each option independently improves performance. The BORE patch also adds its own scheduler configuration; keep the patch's default minimum base slice for the first test.
+
+Check the resolved values:
+
+```bash
+grep -E '^(CONFIG_PREEMPT=|CONFIG_PREEMPT_DYNAMIC=|CONFIG_SCHED_CORE=|CONFIG_SCHED_CLASS_EXT=|CONFIG_SCHED_BORE=|CONFIG_HZ=|CONFIG_CPU_FREQ_DEFAULT_GOV_PERFORMANCE=|CONFIG_X86_INTEL_PSTATE=|CONFIG_INTEL_IDLE=|CONFIG_SCHED_SMT=|CONFIG_SCHED_CLUSTER=|CONFIG_SCHED_MC=)' .config
+```
+
 ### Check EFI SBAT before building
 
 A configuration copied from RHEL may enable EFI SBAT and refer to `kernel.sbat`, even when that file is not present in the upstream kernel source tree. With that combination, the build can fail while creating the compressed x86 kernel (for example, `arch/x86/boot/compressed/vmlinux: Error 2`), and the final RPM message may only report a generic `Bad exit status`.
@@ -243,36 +273,67 @@ for rpmfile in "${KERNEL_RPMS[@]}"; do
 done
 ```
 
-Confirm that the list contains the kernel image/package RPM and any runtime subpackages produced for this exact release. Because the RPM directory was cleaned before the build and the glob includes the exact local release, packages from a `-custom` build, a `-custom-bore` build or an earlier rebuild cannot be mixed into this transaction.
+Confirm that the list contains the kernel image/package RPM and any runtime subpackages produced for this exact release. Because the RPM directory was cleaned before the build and the glob includes the exact local release, packages from another kernel variant or an earlier rebuild cannot be mixed into this transaction.
 
-Install the custom kernel runtime RPMs with DNF:
+Install the custom kernel runtime RPMs. The tested RHEL 10.3 procedure used RPM directly; the runtime kernel RPM installed successfully and registered a GRUB entry. Its package transaction also triggered an automatic DKMS attempt, which failed initially on the objtool issue documented in [chapter 3, section 3.11](03-nvidia-driver.md#311-nvidia-6207010-dkms-build-objtool-reports-a-naked-return-in-the-rethunk-build-on-linux-738-bore). That DKMS failure did not undo the kernel RPM installation:
 
 ```bash
-sudo dnf install "${KERNEL_RPMS[@]}"
+sudo rpm -ivh "${KERNEL_RPMS[@]}"
 ```
 
-### Install the custom kernel-devel package separately
+### Prepare the custom kernel-devel tree without replacing RHEL packages
 
-Do **not** include the custom `kernel-devel` RPM in that DNF transaction. On RHEL, `kernel-devel-matched` for the installed Red Hat kernel requires the exact matching Red Hat `kernel-devel` package. DNF can therefore reject the custom upstream `kernel-devel` package as a conflicting version.
+Do **not** install the upstream `kernel-headers` RPM. On this RHEL 10.3 system it declared older `kernel-headers` packages obsolete, which would replace the distribution's userspace headers. Keep the RHEL `kernel-headers`, `kernel-devel`, and `kernel-devel-matched` packages intact.
 
-The narrowly scoped workaround is to install only the custom upstream `kernel-devel` RPM with RPM's dependency checks disabled. Select exactly one RPM for the same `KREL`:
+The upstream `kernel-devel` RPM also could not be installed normally alongside the already installed custom `kernel-devel-7.3.7_custom`: its `/usr/lib/.build-id/*` entries collided with files owned by that package. A direct RPM installation is therefore **not** the tested procedure. Do not use `--replacefiles`, `--allowerasing`, or remove the working 7.3.7/RHEL development packages to force the transaction.
+
+The tested workaround is to extract the custom `kernel-devel` RPM payload without registering that RPM in the package database. This places the matching build tree under `/usr/src/kernels/$KREL`, where DKMS expects it, while avoiding shared build-ID file collisions. Set `KREL` and select exactly one matching development RPM:
 
 ```bash
+KREL=$(make -s kernelrelease)
+RPM_VERSION="${KREL//-/_}"
 KERNEL_DEVEL_RPM=( "$RPMDIR"/kernel-devel-"$RPM_VERSION"-*.rpm )
-if ((${#KERNEL_DEVEL_RPM[@]} != 1)); then
-    printf 'Expected exactly one matching kernel-devel RPM; found %s. Stop.\n' "${#KERNEL_DEVEL_RPM[@]}"
+
+if (("${#KERNEL_DEVEL_RPM[@]}" != 1)); then
+    printf 'Expected exactly one kernel-devel RPM for %s; found %s. Stop.\n' "$KREL" "${#KERNEL_DEVEL_RPM[@]}"
     exit 1
 fi
 
 printf '%s\n' "${KERNEL_DEVEL_RPM[@]}"
-sudo rpm -ivh --nodeps "${KERNEL_DEVEL_RPM[@]}"
 ```
 
-This `--nodeps` exception is only for the custom `kernel-devel` RPM. Do not use it for runtime kernel RPMs or unrelated packages. The custom development package must match the exact kernel release that will be booted.
+Extract the RPM into a temporary directory. The example uses the current project layout under `~/kernel-src`:
 
-Do not install the upstream `kernel-headers` RPM over the RHEL userspace `kernel-headers` package. Keep the official RHEL `kernel-devel` and `kernel-devel-matched` packages installed.
+```bash
+EXTRACT="$HOME/kernel-src/extract-$KREL"
+mkdir -p "$EXTRACT"
+(
+  cd "$EXTRACT"
+  rpm2cpio "${KERNEL_DEVEL_RPM[0]}" | cpio -idm
+)
+```
 
-If DNF reports a conflict between `kernel-devel-matched` and the custom upstream `kernel-devel` RPM, do not remove the RHEL development packages. The matched RHEL package requires the exact RHEL `kernel-devel` version. Use the separate installation procedure above; do not broaden the `--nodeps` workaround.
+Copy the prepared development tree into place. Stop if that target already exists; inspect it rather than overwriting another kernel's files:
+
+```bash
+test ! -e "/usr/src/kernels/$KREL" || {
+    echo "Target kernel-devel tree already exists; inspect it before continuing."
+    exit 1
+}
+sudo cp -a "$EXTRACT/usr/src/kernels/$KREL" /usr/src/kernels/
+sudo mkdir -p "/lib/modules/$KREL"
+sudo ln -s "/usr/src/kernels/$KREL" "/lib/modules/$KREL/build"
+```
+
+Verify the build link and key files:
+
+```bash
+ls -ld "/lib/modules/$KREL/build"
+test -f "/usr/src/kernels/$KREL/Makefile"
+test -f "/usr/src/kernels/$KREL/Module.symvers"
+```
+
+This manual extraction is a tested workaround for the observed RHEL package conflicts. The kernel-devel RPM is not registered as installed in RPM's database; DKMS uses the extracted build tree through `/lib/modules/$KREL/build`. Do not assume `rpm -q kernel-devel` will report the custom tree as an installed RPM.
 
 Verify installed packages and boot files:
 
