@@ -286,6 +286,8 @@ sudo dracut --force "/boot/initramfs-$KREL.img" "$KREL"
 sudo grubby --info="$KERNEL_IMAGE"
 ```
 
+After the DKMS installation, reboot into the custom kernel before running the final checks in section 3.9, even if Nouveau was not loaded. This gives the newly installed NVIDIA modules a clean opportunity to load. If Nouveau was bound to the GPU, first apply the per-kernel blacklist above and rebuild the initramfs; if Nouveau was not loaded, do not add blacklist arguments unnecessarily.
+
 Reboot into the custom kernel and verify the binding:
 
 ```bash
