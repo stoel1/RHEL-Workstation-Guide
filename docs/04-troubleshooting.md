@@ -99,3 +99,17 @@ Include these outputs when asking for help:
     sudo journalctl -b -k --no-pager | tail -n 250
 
 Redact serial numbers, usernames, hostnames or other private details before posting logs publicly.
+
+
+## 4.9 DNF reports that kernel packages were filtered by the NVIDIA plugin
+
+A message similar to this can appear when the precompiled NVIDIA kernel-module workflow is active:
+
+    NVIDIA driver: some kernel packages have been filtered due to missing precompiled modules.
+    Please run "dnf nvidia-plugin" as a command to see a report on the filter being applied.
+
+Inspect the plugin report:
+
+    sudo dnf nvidia-plugin
+
+This warning is associated with the precompiled kmod workflow. This guide targets the DKMS open-module package for the custom upstream kernel. Verify which NVIDIA kernel-module packages are installed and review the DNF transaction. Do not force-install a precompiled module that was not built for the running kernel.
