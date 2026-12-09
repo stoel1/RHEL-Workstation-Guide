@@ -180,6 +180,8 @@ The RPM filename encodes the kernel release with hyphens converted to underscore
 
 ```bash
 shopt -s nullglob
+KREL=$(make -s kernelrelease)
+RPMDIR="$HOME/rpmbuild/RPMS/x86_64"
 RPM_VERSION="${KREL//-/_}"
 KERNEL_RPMS=( "$RPMDIR"/kernel-"$RPM_VERSION"-*.rpm )
 
