@@ -293,7 +293,7 @@ lsmod | grep nouveau || true
 lspci -k -d 10de:
 ```
 
-The expected binding is `Kernel driver in use: nvidia`. If Nouveau still loads, stop and inspect the generated initramfs and kernel command line rather than adding duplicate global blacklist files. NVIDIA documents that Nouveau must be prevented from loading and that an initramfs containing Nouveau may need to be rebuilt; the `rd.driver.blacklist` syntax is also documented by dracut. This per-entry method preserves the RHEL fallback's original boot arguments.
+The expected binding is `Kernel driver in use: nvidia`. If Nouveau still loads, stop and inspect the generated initramfs and kernel command line rather than adding duplicate global blacklist files. NVIDIA's [Linux driver README, Nouveau section](https://download.nvidia.com/XFree86/Linux-x86_64/396.24/README/commonproblems.html) explains that Nouveau must be prevented from loading and that an initramfs containing Nouveau may need to be rebuilt. The `rd.driver.blacklist` syntax is documented in the [dracut usage guide](https://github.com/dracut-ng/dracut/blob/main/man/dracut.usage.adoc). This per-entry method preserves the RHEL fallback's original boot arguments.
 
 ## 3.9 Verify the complete working setup
 
