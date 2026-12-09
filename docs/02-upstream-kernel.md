@@ -139,6 +139,32 @@ Then resolve the configuration:
 make olddefconfig
 ```
 
+### Check EFI SBAT before building
+
+A configuration copied from RHEL may enable EFI SBAT and refer to `kernel.sbat`, even when that file is not present in the upstream kernel source tree. With that combination, the build can fail while creating the compressed x86 kernel (for example, `arch/x86/boot/compressed/vmlinux: Error 2`), and the final RPM message may only report a generic `Bad exit status`.
+
+Check the setting and whether the referenced file exists:
+
+```bash
+grep -E '^(CONFIG_EFI_STUB|CONFIG_EFI_SBAT|CONFIG_EFI_SBAT_FILE)' .config
+ls -l kernel.sbat
+```
+
+If `.config` contains `CONFIG_EFI_SBAT=y` and `CONFIG_EFI_SBAT_FILE="kernel.sbat"`, but `kernel.sbat` is absent, clear the SBAT file setting and resolve the configuration again:
+
+```bash
+scripts/config --set-str EFI_SBAT_FILE ""
+make olddefconfig
+```
+
+Verify the result:
+
+```bash
+grep -E '^(CONFIG_EFI_STUB|CONFIG_EFI_SBAT|CONFIG_EFI_SBAT_FILE)' .config
+```
+
+For this workaround, `CONFIG_EFI_STUB=y` should remain enabled, `CONFIG_EFI_SBAT=y` should no longer be present, and `CONFIG_EFI_SBAT_FILE=""` should be set. This keeps EFI stub support but omits the kernel's embedded SBAT metadata. It does not disable Secure Boot itself; however, SBAT metadata can be used by Secure Boot revocation policy, so understand that trade-off before using this workaround on a Secure Boot system. Do not apply it blindly if your environment requires SBAT metadata; instead provide a valid SBAT file appropriate to that build.
+
 Review the settings:
 
 ```bash
