@@ -16,6 +16,8 @@ Boot the custom kernel and check:
 
 The custom kernel's kernel-devel package must match `uname -r` exactly. Do not substitute RHEL's `kernel-devel-matched` package for the custom upstream build tree.
 
+If you built the optional BORE variant from chapter 2, its kernel release has a separate suffix (for example `-custom-bore`). DKMS must build NVIDIA modules for that exact release. Do not reuse a DKMS result from the non-BORE `-custom` kernel; each distinct kernel release needs its own module build.
+
 ### NVIDIA DNF plugin and kernel-devel are separate issues
 
 During earlier RHEL 10 testing, the NVIDIA DNF plugin filtered kernel development packages because no precompiled NVIDIA module existed for the target kernel. This is separate from the `kernel-devel-matched` dependency conflict described in chapter 2.
