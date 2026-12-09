@@ -32,14 +32,36 @@ wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$KVER.tar.xz"
 wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$KVER.tar.sign"
 ```
 
-The .sign file signs the **uncompressed .tar archive**, not the .tar.xz file. Decompress a copy and verify the signature before extracting the source tree:
+The .sign file signs the **uncompressed .tar archive**, not the .tar.xz file. Decompress a copy first; verify the signature before extracting the source tree.
+
+Import the kernel maintainer's public key through kernel.org's Web Key Directory. For this release, the signature identifies Greg Kroah-Hartman's key:
+
+```bash
+gpg --locate-keys gregkh@kernel.org
+```
+
+Before trusting it, inspect the full fingerprint:
+
+```bash
+gpg --fingerprint 647F28654894E3BD457199BE38DBBDC86092693E
+```
+
+Confirm that it matches this independently published fingerprint:
+
+```text
+647F 2865 4894 E3BD 4571 99BE 38DB BDC8 6092 693E
+```
+
+Now decompress and verify the detached signature:
 
 ```bash
 unxz -k "linux-$KVER.tar.xz"
 gpg --verify "linux-$KVER.tar.sign" "linux-$KVER.tar"
 ```
 
-A successful cryptographic check is meaningful only if the signing key fingerprint has independently been verified against a trusted kernel.org/maintainer source. Do not import an arbitrary key merely because GPG reports that it is missing. If verification succeeds, extract the archive and remove the temporary uncompressed tar to save disk space:
+Continue only when GPG reports `Good signature` and the signing-key fingerprint matches. GPG may also print `[unknown]` or warn that the key is not certified with a trusted signature. That warning concerns your local GPG trust database; it does not mean the cryptographic signature failed. The fingerprint check is what confirms that you have the expected signing key. If GPG says `Can't check signature: No public key`, the key is not available in your keyring; do not bypass verification or import an arbitrary key.
+
+If verification succeeds, extract the archive and remove the temporary uncompressed tar to save disk space:
 
 ```bash
 tar -xf "linux-$KVER.tar"
