@@ -37,7 +37,7 @@ Do not install random Fedora packages or enable unrelated repositories to satisf
 
 ## 4.3 RPM conflicts involving kernel-devel-matched
 
-For the full explanation and the narrowly scoped `rpm -ivh --nodeps` workaround, use the single authoritative procedure in [chapter 2, section 2.5](02-upstream-kernel.md#25-install-the-custom-kernel-rpms). This section is a diagnostic summary; do not maintain a second copy of the installation procedure.
+For the tested RHEL 10.3 procedure, use [chapter 2, section 2.5](02-upstream-kernel.md#25-install-the-custom-kernel-rpms). The upstream `kernel-devel` RPM collided with shared `/usr/lib/.build-id` files from the installed custom kernel-devel package; direct installation and `--nodeps` were not the tested solution. The upstream `kernel-headers` RPM also marked the RHEL headers obsolete. The working workaround was to extract the kernel-devel RPM payload into a temporary directory and copy only `/usr/src/kernels/$KREL` into place, then create the matching `/lib/modules/$KREL/build` symlink. Do not remove the RHEL development packages or use `--replacefiles`.
 
 RHEL's kernel-devel-matched tracks Red Hat's own kernel. A custom upstream kernel has its own versioned kernel-devel tree.
 
@@ -187,14 +187,31 @@ The tested workaround moved the `CONFIG_MITIGATION_SLS` objtool argument inside 
 /usr/src/kernels/7.3.7-custom/scripts/Makefile.lib
 ```
 
-This stopped objtool's SLS validation from being applied to external modules. After this targeted edit, `sudo dkms build nvidia/620.70.10 -k 7.3.7-custom` completed and signed the five NVIDIA modules. At the time of writing, DKMS installation and successful boot with the NVIDIA driver were still awaiting confirmation.
+This stopped objtool's SLS validation from being applied to external modules. After this targeted edit, `sudo dkms build nvidia/620.70.10 -k 7.3.7-custom` completed and signed the five NVIDIA modules. Subsequent DKMS installation and boot validation with the NVIDIA driver also succeeded on that kernel.
 
 Read [chapter 3, section 3.10](03-nvidia-driver.md#310-nvidia-6207010-dkms-build-objtool-reports-missing-int3-after-ret-on-linux-737) for the exact kernel configuration, backup procedure, guarded edit, security trade-off, and build command. Do not treat this as a universal fix or assume that a successful build means the module has passed objtool's SLS checks.
 
 
-## 4.12 NVIDIA updates in DNF and GNOME Software
 
-This workstation uses two measures documented in [chapter 3, section 3.11](03-nvidia-driver.md#311-hold-nvidia-driver-packages-to-avoid-automatic-updates):
+
+## 4.12 NVIDIA 620.70.10 DKMS fails with a naked-return RETHUNK objtool error on Linux 7.3.8-bore
+
+The initial DKMS autoinstall triggered by the `kernel-7.3.8_bore` RPM failed with errors such as:
+
+```text
+nvidia.o: error: objtool: ...: 'naked' return found in MITIGATION_RETHUNK build
+```
+
+This is separate from the `missing int3 after ret` error recorded for Linux 7.3.7 in [section 4.11](#411-nvidia-dkms-fails-with-objtool-missing-int3-after-ret-on-linux-737).
+
+The tested 7.3.8 workaround placed both `--rethunk` and `--sls` objtool arguments inside an `ifndef KBUILD_EXTMOD` block in the matching `/usr/src/kernels/7.3.8-bore/scripts/Makefile.lib`. This let NVIDIA 620.70.10 DKMS build and install all five open modules. It does not disable the kernel's RETHUNK/SLS configuration, but it skips those objtool validation passes for external modules; the resulting NVIDIA module has not passed those specific objtool checks.
+
+Read [chapter 3, section 3.11](03-nvidia-driver.md#311-nvidia-6207010-dkms-build-objtool-reports-a-naked-return-in-the-rethunk-build-on-linux-738-bore) for the exact edit, security limitation, and observed successful boot validation. Do not copy the edit blindly to another kernel release or driver version.
+
+
+## 4.13 NVIDIA updates in DNF and GNOME Software
+
+This workstation uses two measures documented in [chapter 3, section 3.12](03-nvidia-driver.md#312-hold-nvidia-driver-packages-to-avoid-automatic-updates):
 
 1. DNF versionlock entries for the NVIDIA driver, CUDA, DKMS and related RPM packages.
 2. GNOME Software's `org.gnome.software download-updates` setting set to `false`, which disables automatic update downloads for the current user.
