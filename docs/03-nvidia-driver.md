@@ -2,17 +2,30 @@
 
 **Do not treat this as a normal plug-and-play NVIDIA installation.** This chapter is specifically for the upstream custom kernel built in chapter 2. On this system, NVIDIA DKMS required a matching custom kernel development tree, extra build dependencies, a kernel-version compatibility patch, module signing, and a separate check for Nouveau claiming the GPU.
 
-The known-good reference combination from the project testing was NVIDIA **615.71.10** with Linux **7.3.0-custom** and an RTX 5070. Driver and kernel releases change; do not blindly apply an old patch to a newer NVIDIA source tree. First check whether the current driver already contains the compatibility change.
+The reference results below are historical validation records. The exact test dates were not retained, so they are not presented as current compatibility guarantees. Driver and kernel releases change; do not blindly apply an old patch to a newer NVIDIA source tree. First check whether the current driver already contains the compatibility change.
+
+| Kernel | NVIDIA version | Result | Notes |
+|---|---:|---|---|
+| `7.3.0-custom` | `615.71.10` | **Tested working** | RTX 5070; DKMS installed and `nvidia-smi` succeeded. |
+| `7.3.1-custom` | `615.71.10` | **Reported working** | `nvidia-smi` succeeded after boot. |
+| `7.2.11-custom` | `615.71.10` | **DKMS build tested** | Successful custom-kernel module build/install was recorded. |
+| `7.2.9-custom` | `615.71.09` | **Failed** | Objtool / `MITIGATION_RETHUNK` error. |
+| `6.12.0-264.9.1.el10_3` (RHEL) | `615.71.10` | **Failed DKMS autoinstall** | Incomplete `struct cxl_dev_state` type; this does not establish failure on the upstream kernel. |
+| `7.3.8-custom` | `615.71.10` | **Not tested** | Do not assume compatibility from the older 7.3.x results. |
+
+NVIDIA `610.57.04` was also encountered during dependency and DKMS testing, but no complete end-to-end working result is recorded here.
 
 ## 3.1 Confirm the custom kernel development tree
 
 Boot the custom kernel and check:
 
-    uname -r
-    test -e "/usr/src/kernels/$(uname -r)/Makefile" && echo "matching kernel-devel is present"
-    gcc --version
-    g++ --version
-    make --version
+```bash
+uname -r
+test -e "/usr/src/kernels/$(uname -r)/Makefile" && echo "matching kernel-devel is present"
+gcc --version
+g++ --version
+make --version
+```
 
 The custom kernel's kernel-devel package must match `uname -r` exactly. Do not substitute RHEL's `kernel-devel-matched` package for the custom upstream build tree.
 
@@ -30,25 +43,33 @@ If DNF filters the official RHEL kernel development packages, inspect the plugin
 
 Enable the RHEL 10 repositories used by the build:
 
-    sudo subscription-manager repos \
-      --enable=rhel-10-for-x86_64-baseos-rpms \
-      --enable=rhel-10-for-x86_64-appstream-rpms \
-      --enable=codeready-builder-for-rhel-10-x86_64-rpms
+```bash
+sudo subscription-manager repos \
+  --enable=rhel-10-for-x86_64-baseos-rpms \
+  --enable=rhel-10-for-x86_64-appstream-rpms \
+  --enable=codeready-builder-for-rhel-10-x86_64-rpms
+```
 
 Install EPEL 10:
 
-    sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm -y
+```bash
+sudo dnf install https://dl.fedoraproject.org/pub/epel/epel-release-latest-10.noarch.rpm -y
+```
 
 Install DKMS and the C++ compiler:
 
-    sudo dnf install -y dkms gcc-c++
+```bash
+sudo dnf install -y dkms gcc-c++
+```
 
 The NVIDIA 610.57.04 DKMS package required DKMS >= 3.1.8, gcc-c++, and an exactly matching `nvidia-kmod-common` package version. EPEL 10 supplied DKMS 3.4.3 in the earlier RHEL 10.2 setup.
 
 Verify the installed packages:
 
-    rpm -q dkms gcc gcc-c++ kernel-devel
-    dkms --version
+```bash
+rpm -q dkms gcc gcc-c++ kernel-devel
+dkms --version
+```
 
 Do not proceed if DKMS or the matching kernel development tree is missing.
 
@@ -56,14 +77,18 @@ Do not proceed if DKMS or the matching kernel development tree is missing.
 
 Install the DNF repository-management plugin if the config-manager command is unavailable:
 
-    sudo dnf install -y dnf-plugins-core
+```bash
+sudo dnf install -y dnf-plugins-core
+```
 
 Add NVIDIA's official RHEL 10 x86_64 CUDA repository:
 
-    sudo dnf config-manager --add-repo \
-      https://developer.download.nvidia.com/compute/cuda/repos/rhel10/x86_64/cuda-rhel10.repo
-    sudo dnf clean expire-cache
-    sudo dnf makecache
+```bash
+sudo dnf config-manager --add-repo \
+  https://developer.download.nvidia.com/compute/cuda/repos/rhel10/x86_64/cuda-rhel10.repo
+sudo dnf clean expire-cache
+sudo dnf makecache
+```
 
 This is the x86_64 repository, not the aarch64 `sbsa` repository. Do not mix it with unrelated NVIDIA driver repositories or the NVIDIA .run installer.
 
@@ -71,7 +96,9 @@ This is the x86_64 repository, not the aarch64 `sbsa` repository. Do not mix it 
 
 For a RHEL 10 desktop installation, NVIDIA's current documented DKMS package command uses the package names without embedding the driver version in the name:
 
-    sudo dnf install nvidia-driver kmod-nvidia-open-dkms
+```bash
+sudo dnf install nvidia-driver kmod-nvidia-open-dkms
+```
 
 This selects the versions currently offered by the enabled NVIDIA repository. Before confirming the transaction, inspect the proposed package versions and verify that `nvidia-driver`, `kmod-nvidia-open-dkms`, and `nvidia-kmod-common` resolve to a mutually compatible, matching NVIDIA release. If you need to pin a historical release such as 615.71.10, first inspect the exact available NEVRAs with `dnf repoquery --show-duplicates`; do not assume that appending a version to the package name is a valid package specification.
 
@@ -81,10 +108,17 @@ Do not use the precompiled `kmod-nvidia-open` package for the custom upstream ke
 
 After installation, identify the actual DKMS module version:
 
-    dkms status
-    rpm -qa | grep -E 'nvidia|dkms' | sort
+```bash
+dkms status
+rpm -qa | grep -E 'nvidia|dkms' | sort
+```
 
-Use the exact version reported by DKMS in the remaining commands. The examples below use 615.71.10.
+Set `NVVER` to the exact NVIDIA module version shown by `dkms status`; do not infer it from the RPM package name:
+
+```bash
+NVVER=<version-from-dkms-status>
+printf 'Using NVIDIA DKMS version: %s\\n' "$NVVER"
+```
 
 The RPM installation may trigger DKMS autoinstall attempts for every kernel currently installed, including the retained RHEL kernel. A failure for one kernel does not by itself prove that the build for your running custom kernel failed. Check the DKMS status and build log for each kernel release separately, and do not confuse a failed stock-kernel build with a successful custom-kernel build.
 
@@ -92,27 +126,35 @@ The RPM installation may trigger DKMS autoinstall attempts for every kernel curr
 
 A real compatibility issue was encountered with NVIDIA 615.71.10 on Linux 7.3.0. The kernel changed the `dmem_cgroup_register_region()` API. NVIDIA's source still used the older call:
 
-    dmem_cgroup_register_region(size, name)
+```bash
+dmem_cgroup_register_region(size, name)
+```
 
 The Linux 7.3 interface expects a pointer to `struct dmem_cgroup_init`. In the tested 615.71.10 source tree, the affected file was:
 
-    /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c
+```bash
+/var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c
+```
 
 First inspect the source. If the driver release already contains a version-aware Linux 7.3 implementation, **do not apply this patch again**.
 
 Back up the source file:
 
-    sudo cp /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c \
-      /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c.orig
+```bash
+sudo cp /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c \
+  /var/lib/dkms/nvidia/615.71.10/source/kernel-open/nvidia/os-interface.c.orig
+```
 
 In the `os_dmem_cgroup_register_region()` implementation, make the call conditional on the kernel version:
 
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
-        region = dmem_cgroup_register_region(
-            &(struct dmem_cgroup_init){ .size = size }, name);
-    #else
-        region = dmem_cgroup_register_region(size, name);
-    #endif
+```bash
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+    region = dmem_cgroup_register_region(
+        &(struct dmem_cgroup_init){ .size = size }, name);
+#else
+    region = dmem_cgroup_register_region(size, name);
+#endif
+```
 
 Keep the surrounding function's existing variable names and return/error handling; the snippet above replaces the old API call, it is not a replacement for the entire function.
 
@@ -124,12 +166,16 @@ This patch is specific to the affected NVIDIA source/kernel API combination. Che
 
 Run the build explicitly for the running custom kernel. Use the exact module version shown by `dkms status`:
 
-    sudo dkms build nvidia/615.71.10 -k "$(uname -r)" --force
+```bash
+sudo dkms build "nvidia/$NVVER" -k "$(uname -r)" --force
+```
 
 If the build succeeds:
 
-    sudo dkms install nvidia/615.71.10 -k "$(uname -r)" --force
-    sudo depmod -a "$(uname -r)"
+```bash
+sudo dkms install "nvidia/$NVVER" -k "$(uname -r)" --force
+sudo depmod -a "$(uname -r)"
+```
 
 The known-good Linux 7.3.0 test completed both commands successfully. DKMS built the five NVIDIA modules:
 
@@ -141,19 +187,25 @@ The known-good Linux 7.3.0 test completed both commands successfully. DKMS built
 
 If the build fails, stop and inspect the first compiler error in the DKMS `make.log`. Do not continue to module loading after a failed build.
 
-    sudo find /var/lib/dkms -name make.log -print
+```bash
+sudo find /var/lib/dkms -name make.log -print
+```
 
 ### Objtool / MITIGATION_RETHUNK failure
 
 An earlier NVIDIA 615.71.09 build on kernel 7.2.9-custom failed with:
 
-    objtool: ... 'naked' return found in MITIGATION_RETHUNK build
+```bash
+objtool: ... 'naked' return found in MITIGATION_RETHUNK build
+```
 
 The kernel configuration included `CONFIG_MITIGATION_RETHUNK=y` and `CONFIG_OBJTOOL=y`. Attempts to work around this by changing kernel configuration or adding per-object objtool flags did not provide a reliable fix. The later known-good combination used NVIDIA 615.71.10. Do not copy speculative objtool edits into a new driver build; if this error returns, record the exact kernel release, driver version and DKMS build log before choosing a compatibility fix.
 
 ## 3.7 Module signing and Secure Boot
 
-In the tested 7.3.0-custom setup, DKMS signed all five modules using:
+**Secure Boot is outside the scope of this guide.** The documented procedure assumes Secure Boot is disabled in UEFI as described in [chapter 1](01-clean-install.md#12-secure-boot-decision). The following details are historical diagnostics only; they are not a complete Secure Boot setup.
+
+In the historical `7.3.0-custom` / `615.71.10` setup, DKMS signed all five modules using:
 
 - Private key: `/var/lib/dkms/mok.key`
 - Certificate: `/var/lib/dkms/mok.pub`
@@ -161,14 +213,18 @@ In the tested 7.3.0-custom setup, DKMS signed all five modules using:
 
 Check whether DKMS has a signing key configured and whether the certificate is enrolled:
 
-    mokutil --sb-state
-    sudo mokutil --list-enrolled
+```bash
+mokutil --sb-state
+sudo mokutil --list-enrolled
+```
 
-When Secure Boot is enabled, the kernel must trust the key used to sign the NVIDIA modules. If the key is not enrolled, enroll the public certificate using the MOK procedure and complete enrollment at the firmware boot screen. Do not assume that a DKMS build succeeding means the kernel will accept the module.
+When Secure Boot is enabled, the kernel must trust the key used to sign the NVIDIA modules, and the custom kernel image itself must also be signed and trusted. Merely running `mokutil --import /var/lib/dkms/mok.pub` is not a complete solution. Do not enable Secure Boot with this guide's unsigned custom-kernel path. For a complete implementation, follow the linked RHEL 10 documentation for generating keys, signing the x86_64 kernel with `pesign`, signing modules with `sign-file`, and enrolling the public key.
 
 Check module metadata:
 
-    modinfo nvidia | grep -E '^(filename|version|vermagic|signer):'
+```bash
+modinfo nvidia | grep -E '^(filename|version|vermagic|signer):'
+```
 
 The vermagic must match the running custom kernel release.
 
@@ -178,21 +234,49 @@ A successful DKMS build does not guarantee that the NVIDIA driver can claim the 
 
 Inspect the GPU binding:
 
-    lspci -k -d 10de:
-    lsmod | grep -E '^(nouveau|nvidia)'
+```bash
+lspci -k -d 10de:
+lsmod | grep -E '^(nouveau|nvidia)'
+```
 
-If the GPU is bound to Nouveau, follow the NVIDIA package's documented Nouveau-conflict procedure for the installed driver release, rebuild initramfs, and reboot. Do not add duplicate or conflicting blacklist files blindly. After reboot, verify that `Kernel driver in use` is `nvidia`, not `nouveau`.
+If the GPU is bound to Nouveau, add the blacklist arguments **only to the custom kernel's GRUB entry**, leaving the RHEL fallback entry unchanged. First identify the exact custom kernel image:
+
+```bash
+KREL=$(uname -r)
+KERNEL_IMAGE="/boot/vmlinuz-$KREL"
+test -e "$KERNEL_IMAGE" || { echo "Kernel image not found: $KERNEL_IMAGE"; exit 1; }
+```
+
+Add the initramfs and module-loader blacklist arguments to that entry and rebuild its initramfs:
+
+```bash
+sudo grubby --update-kernel="$KERNEL_IMAGE" \\
+  --args="rd.driver.blacklist=nouveau modprobe.blacklist=nouveau"
+sudo dracut --force "/boot/initramfs-$KREL.img" "$KREL"
+sudo grubby --info="$KERNEL_IMAGE"
+```
+
+Reboot into the custom kernel and verify the binding:
+
+```bash
+lsmod | grep nouveau || true
+lspci -k -d 10de:
+```
+
+The expected binding is `Kernel driver in use: nvidia`. If Nouveau still loads, stop and inspect the generated initramfs and kernel command line rather than adding duplicate global blacklist files. NVIDIA documents that Nouveau must be prevented from loading and that an initramfs containing Nouveau may need to be rebuilt; the `rd.driver.blacklist` syntax is also documented by dracut. This per-entry method preserves the RHEL fallback's original boot arguments.
 
 ## 3.9 Verify the complete working setup
 
 Run these checks while booted into the custom kernel:
 
-    uname -r
-    dkms status
-    modinfo nvidia | grep -E '^(filename|version|vermagic|signer):'
-    lsmod | grep '^nvidia'
-    lspci -k -d 10de:
-    nvidia-smi
+```bash
+uname -r
+dkms status
+modinfo nvidia | grep -E '^(filename|version|vermagic|signer):'
+lsmod | grep '^nvidia'
+lspci -k -d 10de:
+nvidia-smi
+```
 
 The known-good reference result was:
 
