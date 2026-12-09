@@ -24,18 +24,32 @@ For reference, the latest stable version on 9 December 2026 is 7.3.8. The versio
 KVER=7.3.8
 ```
 
-## 2.2 Download and unpack
+## 2.2 Download, verify and unpack
 
-The following example is for the 7.x source series:
+The following example is for the 7.x source series. Download both the compressed source archive and its detached signature:
 
 ```bash
 cd ~/Downloads
-wget https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$KVER.tar.xz
-tar -xf linux-$KVER.tar.xz
-cd linux-$KVER
+wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$KVER.tar.xz"
+wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$KVER.tar.sign"
 ```
 
-For a future major series, use the matching source directory on kernel.org.
+The .sign file signs the **uncompressed .tar archive**, not the .tar.xz file. Decompress a copy and verify the signature before extracting the source tree:
+
+```bash
+unxz -k "linux-$KVER.tar.xz"
+gpg --verify "linux-$KVER.tar.sign" "linux-$KVER.tar"
+```
+
+A successful cryptographic check is meaningful only if the signing key fingerprint has independently been verified against a trusted kernel.org/maintainer source. Do not import an arbitrary key merely because GPG reports that it is missing. If verification succeeds, extract the archive and remove the temporary uncompressed tar to save disk space:
+
+```bash
+tar -xf "linux-$KVER.tar"
+rm -f "linux-$KVER.tar"
+cd "linux-$KVER"
+```
+
+For a future major series, use the matching source directory on kernel.org. If you choose not to perform PGP verification, understand that extracting an unverified source archive does not provide the same authenticity assurance.
 
 ### Optional: add the CachyOS BORE scheduler patch
 
@@ -57,7 +71,7 @@ head -n 20 0001-bore-cachy.patch
 patch --dry-run -p1 < 0001-bore-cachy.patch
 ```
 
-Only continue if the dry-run applies cleanly to the exact upstream source tarball you downloaded. The patch is maintained on a moving branch, so do not assume that a patch which worked with one 7.3.x point release will apply unchanged to every later point release. If it reports rejected hunks, offsets that concern you, or failed files, stop and locate a patch explicitly updated for that kernel version. Do not force it with `--fuzz` or `--force`.
+Only continue if the dry-run applies cleanly to the exact upstream source tarball you downloaded. The patch is maintained on a moving branch, so do not assume that a patch which worked with one 7.3.x point release will apply unchanged to every later point release. If it reports rejected hunks, offsets that concern you, or failed files, stop and locate a patch explicitly updated for that kernel version. Do not force it with --fuzz or --force.
 
 Apply it only after the dry-run succeeds:
 
@@ -65,23 +79,9 @@ Apply it only after the dry-run succeeds:
 patch -p1 < 0001-bore-cachy.patch
 ```
 
-The patch adds BORE scheduler code to the kernel; it modifies scheduler and task-management source files, not just `.config`. It introduces `CONFIG_SCHED_BORE` and `CONFIG_MIN_BASE_SLICE_NS`. It identifies the BORE implementation as version 7.0.0. BORE modifies the upstream fair scheduler/EEVDF path; it is not a separate scheduler class.
+The patch adds BORE scheduler code to the kernel; it modifies scheduler and task-management source files, not just .config. It introduces CONFIG_SCHED_BORE and CONFIG_MIN_BASE_SLICE_NS. It identifies the BORE implementation as version 7.0.0. BORE modifies the upstream fair scheduler/EEVDF path; it is not a separate scheduler class.
 
 If you do **not** want BORE, skip this entire subsection and build the unmodified upstream kernel as described below.
-
-For stronger supply-chain verification, verify the detached PGP signature published by kernel.org. The `.sign` file signs the uncompressed `.tar` archive, not the `.tar.xz` file. Download the signature, decompress a copy of the archive, and verify it:
-
-```bash
-wget "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$KVER.tar.sign"
-unxz -k "linux-$KVER.tar.xz"
-gpg --verify "linux-$KVER.tar.sign" "linux-$KVER.tar"
-```
-
-A successful cryptographic check is meaningful only if the signing key fingerprint has independently been verified against a trusted kernel.org/maintainer source. Do not import an arbitrary key merely because GPG reports that it is missing. Remove the temporary uncompressed archive when verification is complete if disk space is limited:
-
-```bash
-rm -f "linux-$KVER.tar"
-```
 
 ## 2.3 Reuse the working RHEL kernel configuration
 
