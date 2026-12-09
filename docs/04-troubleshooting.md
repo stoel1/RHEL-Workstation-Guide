@@ -85,6 +85,8 @@ Check:
 
 Do not blindly add multiple blacklist files. Follow the NVIDIA package's documented module-conflict procedure for the installed driver version, rebuild initramfs, and reboot. Verify that NVIDIA—not Nouveau—owns the GPU afterward.
 
+**Historical limitation:** an earlier RHEL 10.2 test encountered this exact problem: `modprobe nvidia` returned `No such device` while Nouveau owned the RTX 5070. The previous conversations do not contain a confirmed successful blacklist-and-rebuild command sequence. Treat this as a stop condition and use the documentation for the exact installed NVIDIA package; this guide does not claim an unverified Nouveau fix as tested.
+
 ## 4.7 Secure Boot blocks the kernel or NVIDIA module
 
 A locally built kernel and third-party DKMS module may not be trusted by Secure Boot.
