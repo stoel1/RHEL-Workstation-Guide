@@ -367,7 +367,7 @@ sudo dracut --force /boot/initramfs-<custom-kernel-release>.img <custom-kernel-r
 
 Only run this when the matching initramfs is absent or needs rebuilding.
 
-## 2.7 Reboot and verify before installing NVIDIA
+## 2.7 Reboot and verify the custom kernel
 
 ```bash
 sudo reboot
