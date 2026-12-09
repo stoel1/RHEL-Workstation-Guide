@@ -44,6 +44,8 @@ A custom kernel and third-party NVIDIA kernel modules also require special atten
 
 Versions change. The guide checks kernel.org at build time instead of pinning the system permanently to one release. On **9 December 2026**, kernel.org lists **7.3.8** as the latest stable release; use the current stable version when following the guide.
 
+**Important test-status distinction:** the historical end-to-end NVIDIA result confirmed in the project conversations was Linux **7.3.0-custom** with NVIDIA **615.71.10** and the RTX 5070. A later **7.3.1-custom** system also reported a working `nvidia-smi`. The current stable kernel **7.3.8** has not been confirmed in those tests with that same driver. Treat a new kernel/driver pair as unverified until DKMS builds for that exact kernel and `nvidia-smi` succeeds after reboot.
+
 RHEL 10.3 shipped with the 6.12 kernel family. The RHEL kernel remains the recovery option even after the upstream kernel becomes the default.
 
 ## Contributions and corrections
