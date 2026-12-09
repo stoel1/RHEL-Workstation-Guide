@@ -116,7 +116,12 @@ rpm -qa | grep -E 'nvidia|dkms' | sort
 Set `NVVER` to the exact NVIDIA module version shown by `dkms status`; do not infer it from the RPM package name:
 
 ```bash
-NVVER=<version-from-dkms-status>
+read -r -p "Enter the NVIDIA version shown by dkms status: " NVVER
+if [[ -z "$NVVER" ]]; then
+    echo "NVVER is empty; stop."
+    exit 1
+fi
+export NVVER
 printf 'Using NVIDIA DKMS version: %s\n' "$NVVER"
 ```
 
