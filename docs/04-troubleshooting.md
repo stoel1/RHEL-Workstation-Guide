@@ -38,6 +38,15 @@ RHEL's kernel-devel-matched tracks Red Hat's own kernel. A custom upstream kerne
 
 Do not erase RHEL kernel packages to force a custom kernel RPM transaction. Do not replace the RHEL userspace kernel-headers package with an upstream one.
 
+
+### Confirmed custom kernel-devel installation behavior
+
+The custom upstream RPM retained the package name `kernel-devel`. A normal DNF install conflicted with `kernel-devel-matched`, because the latter requires the exact RHEL `kernel-devel` version. The user successfully installed `kernel-devel-7.2.11_custom-1.el10` with:
+
+    sudo rpm -ivh --nodeps kernel-devel-7.2.11_custom-1.el10.x86_64.rpm
+
+A later RHEL 10.3 package inventory showed `kernel-devel-7.3.1_custom-2.el10` installed alongside the matching RHEL `kernel-devel` and `kernel-devel-matched` packages. This is why chapter 2 separates the runtime kernel DNF transaction from the custom `kernel-devel` RPM installation.
+
 ## 4.4 NVIDIA module is missing for the custom kernel
 
 Verify that the running kernel and development tree match:
