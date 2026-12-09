@@ -16,15 +16,13 @@ Boot the custom kernel and check:
 
 The custom kernel's kernel-devel package must match `uname -r` exactly. Do not substitute RHEL's `kernel-devel-matched` package for the custom upstream build tree.
 
-### NVIDIA DNF plugin can filter kernel development packages
+### NVIDIA DNF plugin and kernel-devel are separate issues
 
-During earlier RHEL 10 testing, the NVIDIA DNF plugin filtered `kernel-devel`, `kernel-devel-matched` and `kernel-headers` because no precompiled NVIDIA module existed for the target kernel. This guide uses DKMS, so the matching custom development package is required.
+During earlier RHEL 10 testing, the NVIDIA DNF plugin filtered kernel development packages because no precompiled NVIDIA module existed for the target kernel. This is separate from the `kernel-devel-matched` dependency conflict described in chapter 2.
 
-When installing that exact kernel-devel package, disable the NVIDIA plugin for that transaction:
+The custom upstream `kernel-devel` RPM is installed in chapter 2 using the narrowly scoped RPM workaround documented there. Do not try to solve the `kernel-devel-matched` version conflict by disabling the NVIDIA plugin; disabling a DNF plugin does not remove RPM dependency constraints.
 
-    sudo dnf --disableplugin=nvidia install /path/to/kernel-devel-<exact-custom-release>.rpm
-
-Use the actual RPM filename created in chapter 2. Do not disable the plugin globally without a reason.
+If DNF filters the official RHEL kernel development packages, inspect the plugin report and transaction first. The plugin can be disabled for a specific DNF transaction when installing the official RHEL kernel development packages, but do not use that as a substitute for the custom-kernel procedure in chapter 2.
 
 ## 3.2 Install DKMS build dependencies
 
