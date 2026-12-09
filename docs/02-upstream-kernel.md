@@ -76,7 +76,7 @@ Do not copy a guessed wildcard such as `kernel-7.3.8-*.rpm`: the RPM filename in
 
 Inspect the selected files before installing:
 
-    printf '%s\\n' "${KERNEL_RPMS[@]}"
+    printf '%s\n' "${KERNEL_RPMS[@]}"
 
 Make sure the list contains the kernel image/package RPM for the exact build. If the build produced separate runtime subpackages, include all matching same-release runtime RPMs. If a glob did not match, Bash may leave the literal pattern in the array; stop and correct the paths rather than running DNF.
 
@@ -91,7 +91,7 @@ Do **not** include the custom `kernel-devel` RPM in that DNF transaction. On thi
 The workaround that was actually confirmed was to install only the custom upstream `kernel-devel` RPM with RPM's dependency checks disabled:
 
     KERNEL_DEVEL_RPM=( "$RPMDIR"/kernel-devel-"$KVER"*.rpm )
-    printf '%s\\n' "${KERNEL_DEVEL_RPM[@]}"
+    printf '%s\n' "${KERNEL_DEVEL_RPM[@]}"
     sudo rpm -ivh --nodeps "${KERNEL_DEVEL_RPM[@]}"
 
 This `--nodeps` exception is narrowly for the custom `kernel-devel` RPM. Do not use it for the kernel runtime RPMs or unrelated packages. The custom development package must match the exact kernel release that will be booted.
